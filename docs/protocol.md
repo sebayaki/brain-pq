@@ -31,7 +31,7 @@ The SLH public key and signature occupy 32 and 7,856 bytes. The ML public key an
 
 ## Client and recovery
 
-For new vaults a local Web Worker runs scrypt followed by Argon2id, then derives the two signing keys with distinct HKDF labels. Select original-vault recovery to reproduce the signing keys for an existing v1 vault. Each profile derives a different vault address from the same inputs. Locking the keys terminates the worker. See the [recovery profiles](derivation.md).
+A local Web Worker runs scrypt followed by Argon2id, then derives the two signing keys with distinct HKDF labels. Locking the keys terminates the worker. See the [key derivation specification](derivation.md).
 
 The input meter uses length, character variety and simple repetition patterns. It credits a private email only when selected and uses the local part before a plus tag. Human phrases, quotations and personal identifiers can be much easier to guess than this heuristic suggests. Losing the exact inputs can prevent recovery.
 

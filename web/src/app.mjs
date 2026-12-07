@@ -216,7 +216,6 @@ form.addEventListener('submit', (e) => {
   e.preventDefault();
   if (worker) return;
   if (!pass.value) return pass.reportValidity();
-  const profile = $('original-profile').checked ? 'v1' : 'v2';
   try {
     const active = startWorker();
     worker = active;
@@ -231,7 +230,7 @@ form.addEventListener('submit', (e) => {
       } else if (data.type === 'progress') showProgress(data.stage, data.fraction);
       else if (data.type === 'derived') {
         const { slhKey, mlKey, slhKeyHash, mlKeyHash } = data;
-        keys = { slhKey, mlKey, slhKeyHash, mlKeyHash, profile };
+        keys = { slhKey, mlKey, slhKeyHash, mlKeyHash };
         showVault(() => workspace.openKeys(expectedAddress));
       } else if (data.type === 'error') {
         restoreEntry(data.message);
@@ -247,13 +246,7 @@ form.addEventListener('submit', (e) => {
     form.hidden = true;
     showProgress('scrypt');
     output.querySelector('h3').focus({ preventScroll: true });
-    active.postMessage({
-      type: 'derive',
-      id: ++seq,
-      passphrase: pass.value,
-      email: email.value,
-      profile,
-    });
+    active.postMessage({ type: 'derive', id: ++seq, passphrase: pass.value, email: email.value });
     form.reset();
     setVisible(false);
     updateEstimate();
