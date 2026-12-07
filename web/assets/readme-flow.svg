@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="260" viewBox="0 0 780 260" role="img" aria-labelledby="title desc">
+  <title id="title">BrainPQ key recovery and withdrawal authorization</title>
+  <desc id="desc">A passphrase and optional email salt pass through scrypt, Argon2id and HKDF on the device. The resulting SLH-DSA and ML-DSA keys sign the same withdrawal. The vault requires both signatures.</desc>
+  <defs>
+    <linearGradient id="paper" x2="1" y2="1">
+      <stop stop-color="#faf9f3"/><stop offset="1" stop-color="#f1f3eb"/>
+    </linearGradient>
+    <linearGradient id="hash">
+      <stop stop-color="#4c8972"/><stop offset=".4" stop-color="#146148"/><stop offset=".78" stop-color="#45836d"/><stop offset="1" stop-color="#226148"/>
+    </linearGradient>
+    <linearGradient id="lattice">
+      <stop stop-color="#8a82a6"/><stop offset=".32" stop-color="#655b85"/><stop offset=".72" stop-color="#948eae"/><stop offset="1" stop-color="#6a607e"/>
+    </linearGradient>
+  </defs>
+  <rect x=".5" y=".5" width="779" height="259" rx="18" fill="url(#paper)" stroke="#d2d9ca"/>
+  <g fill="#1d3027" font-family="Georgia, serif" font-size="27">
+    <text x="26" y="43">Derive both keys</text>
+    <text x="282" y="43">Authorize a withdrawal</text>
+  </g>
+  <g fill="none" stroke="#a6b7a5" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M54 109v18m-3-3 3 3 3-3m-3 46v18m-3-3 3 3 3-3"/>
+    <path d="M184 216h36q13 0 13-13v-39q0-13 13-13h41"/>
+  </g>
+  <g fill="none" stroke="#176449" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(25 68) scale(.85)">
+      <rect x="6" y="10" width="56" height="28" rx="6" fill="#f8f8f0"/>
+      <path d="M12 16h5m34 16h5" stroke="#809987" stroke-width="1.3"/>
+      <g fill="#176449" stroke="none"><circle cx="19" cy="24" r="2"/><circle cx="28" cy="24" r="2"/><circle cx="37" cy="24" r="2"/></g>
+      <path d="M47 19v10m-2-10h4m-4 10h4"/>
+    </g>
+    <g transform="translate(25 131) scale(.85)">
+      <path d="M3 15h8c9 0 13 18 23 18s14-18 23-18h8m-62 18h8c9 0 13-18 23-18s14 18 23 18h8" stroke="#809987" stroke-width="1.4"/>
+      <path d="M3 20h8c9 0 13 18 23 18s14-18 23-18h8m-62 8h8c9 0 13-18 23-18s14 18 23 18h8"/>
+    </g>
+    <g transform="translate(25 194) scale(.85)">
+      <path d="m9 30 25 12 25-12-25-12z" stroke="#809987" stroke-width="1.5"/>
+      <path d="m9 24 25 12 25-12-25-12z" fill="#f6f7ee"/>
+      <path d="m9 18 25 12 25-12L34 6z" fill="#e4eddf"/>
+      <path d="m19 13 25 12m-15-17 25 12m-30 5 25-12" stroke="#809987" stroke-width="1.3"/>
+    </g>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif">
+    <g fill="#20382c" font-size="19" font-weight="600">
+      <text x="94" y="86">Passphrase</text>
+      <text x="94" y="149">scrypt</text>
+      <text x="94" y="212">Argon2id</text>
+    </g>
+    <g fill="#4c6054" font-size="14">
+      <text x="94" y="105">Optional email salt</text>
+      <text x="94" y="168">512 MiB</text>
+      <text x="94" y="231">352 MiB</text>
+      <text x="282" y="176" text-anchor="middle">HKDF</text>
+    </g>
+    <circle cx="361" cy="82" r="4.5" fill="#176449"/>
+    <rect x="357" y="215" width="8" height="8" rx=".8" fill="#635984" transform="rotate(45 361 219)"/>
+    <g font-size="18" font-weight="600">
+      <text x="374" y="88" fill="#165c46">SLH-DSA</text>
+      <text x="374" y="225" fill="#605780">ML-DSA</text>
+    </g>
+    <g font-size="15" fill="#4c6054">
+      <text x="465" y="88">Hash-based</text>
+      <text x="465" y="225">Lattice-based</text>
+    </g>
+  </g>
+  <g transform="translate(282 91.72) scale(.74 .78)" fill="none" stroke-width="1.75" stroke-linecap="round">
+    <g stroke="url(#lattice)">
+      <path d="M4.5 76H37C86 76 125 132 196 132C260 132 303 38 378 30C444 24 477 76 528 76H581"/>
+      <path d="M4.5 76H37C86.2 76 123.4 127.4 194 127.6C257.8 127.8 304.8 41.8 378.8 35.6C444.8 31.2 477.8 76 528 76H581"/>
+      <path d="M4.5 76H37C86.4 76 121.8 122.8 192 123.2C255.6 123.6 306.6 45.6 379.6 41.2C445.6 38.4 478.6 76 528 76H581"/>
+      <path d="M4.5 76H37C86.6 76 120.2 118.2 190 118.8C253.4 119.4 308.4 49.4 380.4 46.8C446.4 45.6 479.4 76 528 76H581"/>
+      <path d="M4.5 76H37C86.8 76 118.6 113.6 188 114.4C251.2 115.2 310.2 53.2 381.2 52.4C447.2 52.8 480.2 76 528 76H581"/>
+      <path d="M4.5 76H37C87 76 117 109 186 110C249 111 312 57 382 58C448 60 481 76 528 76H581"/>
+    </g>
+    <g stroke="url(#hash)">
+      <path d="M4.5 76H37C94 76 115 16 198 16C282 16 323 135 401 119C464 108 472 76 528 76H581"/>
+      <path d="M4.5 76H37C93.2 76 115.2 23.2 194.8 21C278.2 18 323 128.2 400 114.4C464.4 104.6 472.6 76 528 76H581"/>
+      <path d="M4.5 76H37C92.4 76 115.4 30.4 191.6 26C274.4 20 323 121.4 399 109.8C464.8 101.2 473.2 76 528 76H581"/>
+      <path d="M4.5 76H37C91.6 76 115.6 37.6 188.4 31C270.6 22 323 114.6 398 105.2C465.2 97.8 473.8 76 528 76H581"/>
+      <path d="M4.5 76H37C90.8 76 115.8 44.8 185.2 36C266.8 24 323 107.8 397 100.6C465.6 94.4 474.4 76 528 76H581"/>
+      <path d="M4.5 76H37C90 76 116 52 182 41C263 26 323 101 396 96C466 91 475 76 528 76H581"/>
+    </g>
+  </g>
+  <circle cx="285.3" cy="151" r="3.8" fill="#f6f7ef" stroke="#3c6a54" stroke-width="1.6"/>
+  <circle cx="716" cy="151" r="13.5" fill="#1b5b44"/>
+  <path d="m710.6 151.1 3.7 3.7 7.3-7.6" fill="none" stroke="#fffdf6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="716" y="188" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600" fill="#205440">Both required</text>
+</svg>
