@@ -19,7 +19,14 @@ import {
   scanReceived,
 } from './assets.mjs';
 import { readBalances } from './balances.mjs';
-import { NETWORK, CHAIN_HEX } from './network.mjs';
+import { NETWORK } from './network.mjs';
+import {
+  connectWallet,
+  createWalletDiscovery,
+  ensureWalletNetwork,
+  walletErrorMessage,
+} from './wallets.mjs';
+import { chooseGasWallet } from './wallet-picker.mjs';
 import { authorizeTransferRequest, prepareTransferRequest } from './transfer-request.mjs';
 import { panelMarkup } from './panels.mjs';
 
@@ -52,7 +59,9 @@ function readWatch() {
         if (record.head === null || record.before === null) record.head = record.before = null;
         for (const a of item.assets ?? []) {
           try {
-            record.assets = mergeAssets(record.assets, [manualAsset(a.kind, a.contract, a.tokenId)]);
+            record.assets = mergeAssets(record.assets, [
+              manualAsset(a.kind, a.contract, a.tokenId),
+            ]);
           } catch {
             /* Keep the address and its other holdings when a cached token is invalid. */
           }
@@ -171,6 +180,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
   }
   function close() {
     session?.lookup?.abort();
+    session?.walletAction?.abort();
     ++version;
     session = null;
     root.removeAttribute('aria-busy');
@@ -542,38 +552,79 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
   }
   async function transact(s, current, create) {
     if (transacting) throw new Error('A wallet transaction is already in progress.');
-    const provider = window.ethereum;
-    if (!provider?.request)
-      throw new Error('Open an Ethereum wallet in this browser to pay network gas.');
+    const keys = create ? getKeys() : null;
+    if (create) {
+      if (
+        !keys ||
+        s.mode !== 'owner' ||
+        s.mismatch ||
+        !s.absent ||
+        predictVault(keys) !== s.address
+      )
+        throw new Error('Check your vault before creating it.');
+    } else {
+      validSigned(s, s.signed);
+    }
+    const action = new AbortController();
+    s.walletAction = action;
+    const { signal } = action;
     transacting = true;
     try {
-      if ((await provider.request({ method: 'eth_chainId' })) !== CHAIN_HEX) {
-        if (!current()) return;
-        await provider.request({
-          method: 'wallet_switchEthereumChain',
-          params: [{ chainId: CHAIN_HEX }],
+      const discovery = createWalletDiscovery();
+      let choice;
+      try {
+        choice = await chooseGasWallet(discovery, {
+          signal,
+          purpose: create ? 'create' : 'withdraw',
         });
+      } finally {
+        discovery.destroy();
       }
+      if (!choice || !current()) return;
+      const { name } = choice;
+      const provider = {
+        async request(args) {
+          try {
+            return await choice.provider.request(args);
+          } catch (error) {
+            const message = walletErrorMessage(error);
+            if (message) throw new Error(message, { cause: error });
+            throw error;
+          }
+        },
+      };
+      s.pending = `Open ${name} to connect your account.`;
+      draw();
+      const account = await connectWallet(provider);
       if (!current()) return;
+      s.pending = `Confirm ${NETWORK.name} in ${name} if prompted.`;
+      draw();
+      await ensureWalletNetwork(provider, signal);
+      if (!current()) return;
+      s.pending = `Review the ${create ? 'vault creation' : 'transfer'} in ${name}.`;
+      draw();
+      const wallet = { account, signal };
       if (create) {
-        const keys = getKeys();
-        if (
-          !keys ||
-          s.mode !== 'owner' ||
-          s.mismatch ||
-          !s.absent ||
-          predictVault(keys) !== s.address
-        )
-          throw new Error('Check your vault before creating it.');
-        const result = await createVault(publicClient(), provider, keys);
+        const result = await createVault(
+          publicClient(),
+          provider,
+          keys,
+          OFFICIAL_DEPLOYMENT,
+          wallet,
+        );
         if (!current()) return;
         s.createHash = result.hash;
         s.record = remember(result.address, result.blockNumber.toString());
         s.message = 'Vault creation confirmed.';
         await check();
       } else {
-        validSigned(s, s.signed);
-        const hash = await submitWithdrawal(publicClient(), provider, s.signed);
+        const hash = await submitWithdrawal(
+          publicClient(),
+          provider,
+          s.signed,
+          OFFICIAL_DEPLOYMENT,
+          wallet,
+        );
         if (!current()) return;
         s.sendHash = hash;
         s.pending = 'Waiting for Ethereum confirmation…';
@@ -581,6 +632,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
         await confirmTransfer(s, current);
       }
     } finally {
+      s.walletAction = null;
       transacting = false;
     }
   }
@@ -627,7 +679,11 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
       case 'refresh':
         return check();
       case 'create':
-        return task('Creating your vault…', (s, current) => transact(s, current, true));
+        return task(
+          'Choose a wallet to pay for creation.',
+          (s, current) => transact(s, current, true),
+          '[data-action="create"]',
+        );
       case 'send': {
         const asset = s.rows?.[Number(el.dataset.row)];
         if (!s.verified || s.checkingVerification || !asset || asset.stale || !(asset.balance > 0n))
@@ -665,7 +721,11 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
           '.ws-transfer h2',
         );
       case 'broadcast':
-        return task('Submitting transfer…', (s, current) => transact(s, current, false));
+        return task(
+          'Choose a wallet to submit the transfer.',
+          (s, current) => transact(s, current, false),
+          '[data-action="broadcast"]',
+        );
       case 'receipt':
         return task('Checking confirmation…', confirmTransfer);
     }

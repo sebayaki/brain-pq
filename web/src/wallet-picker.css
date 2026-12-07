@@ -1,0 +1,121 @@
+/* SPDX-License-Identifier: BUSL-1.1 */
+.wallet-picker {
+  width: min(430px, calc(100vw - 24px));
+  max-height: min(88svh, 640px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: clamp(20px, 4vw, 30px);
+}
+.wallet-picker header {
+  margin-bottom: 8px;
+  gap: 12px;
+}
+.wallet-picker h2 {
+  letter-spacing: -0.045em;
+  font-size: clamp(28px, 5vw, 36px);
+}
+.wallet-picker h2:focus {
+  outline: none;
+}
+.wallet-picker .pf-close {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.wallet-picker .pf-close:hover {
+  background: var(--wash);
+}
+.wallet-picker #wallet-picker-purpose {
+  max-width: 38ch;
+  margin: 0 0 22px;
+}
+.wallet-options {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.wallet-option {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 62px;
+  padding: 10px 14px;
+  text-align: start;
+}
+.wallet-option + .wallet-option {
+  border-top: 1px solid var(--line);
+}
+.wallet-option:hover,
+.wallet-option:focus-visible {
+  background: var(--wash);
+}
+.wallet-option:focus-visible {
+  outline-offset: -3px;
+}
+.wallet-avatar {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #ccd8c8;
+  border-radius: 11px;
+  background: #e8eee1;
+  color: var(--pine);
+  font: 600 13px/1 var(--mono);
+}
+.wallet-avatar img {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  object-fit: contain;
+  border-radius: inherit;
+  background: var(--panel);
+}
+.wallet-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font: 560 16px/1.35 var(--sans);
+}
+.wallet-option > svg {
+  color: var(--quiet);
+}
+.wallet-empty {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.wallet-empty strong {
+  font: 600 15px/1.45 var(--sans);
+}
+.wallet-empty .pf-button {
+  margin-top: 14px;
+  min-height: 44px;
+}
+.wallet-app-links {
+  display: grid;
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.wallet-app-links a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 46px;
+  padding: 9px 13px;
+  font: 560 14px/1.4 var(--sans);
+  color: var(--pine);
+}
+.wallet-app-links a + a {
+  border-top: 1px solid var(--line);
+}
+.wallet-app-links a:hover,
+.wallet-app-links a:focus-visible {
+  background: var(--wash);
+}

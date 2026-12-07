@@ -235,3 +235,29 @@ test('creation requires the exact fee and expected factory event on a successful
   client.waitForTransactionReceipt = async () => ({ status: 'success', logs: [] });
   await assert.rejects(createVault(client, provider, keys, d), /expected vault/);
 });
+
+test('pins the chosen gas account and stops before broadcast when a vault is closed', async () => {
+  const { d, client, predicted, calls } = setup();
+  client.getCode = async ({ address }) => (address === predicted ? '0x' : '0x6010');
+  const action = new AbortController();
+  const wallet = { account: addr(4), signal: action.signal };
+  let active = addr(5);
+  const provider = {
+    async request({ method }) {
+      if (method === 'eth_chainId') return CHAIN_HEX;
+      if (method === 'eth_accounts') return [active];
+      assert.fail('The selected wallet should neither reconnect nor broadcast.');
+    },
+  };
+  await assert.rejects(
+    createVault(client, provider, keys, d, wallet),
+    /account or network changed/,
+  );
+  active = wallet.account;
+  client.estimateGas = async () => {
+    action.abort();
+    return 120000n;
+  };
+  await assert.rejects(createVault(client, provider, keys, d, wallet), { name: 'AbortError' });
+  assert.ok(calls.every(([kind]) => kind === 'simulate'));
+});

@@ -20,6 +20,7 @@ import {
 } from 'viem';
 import deployment from './deployment.json' with { type: 'json' };
 import { NETWORK, RPC_URLS, networkName } from './network.mjs';
+import { connectWallet } from './wallets.mjs';
 import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
 import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
 
@@ -193,16 +194,17 @@ export async function inspectVault(client, input, deployment = OFFICIAL_DEPLOYME
   return { address, slhKeyHash, mlKeyHash, nonce };
 }
 
-async function gasPayer(provider, chainId) {
+async function gasPayer(provider, chainId, { account, signal }) {
+  signal?.throwIfAborted();
   if (!provider?.request) throw new Error('Connect an Ethereum wallet to pay network gas.');
-  const [account] = await provider.request({ method: 'eth_requestAccounts' });
-  if (!account) throw new Error('No gas-paying account selected.');
+  const payer = account ? checkedAddress(account) : await connectWallet(provider);
   if ((await provider.request({ method: 'eth_chainId' })) !== toHex(chainId))
     throw new Error(`Switch your wallet to ${networkName(chainId)}.`);
-  return checkedAddress(account);
+  return payer;
 }
 
-async function send(client, provider, from, to, data, value, expectedChainId) {
+async function send(client, provider, from, to, data, value, expectedChainId, signal) {
+  signal?.throwIfAborted();
   const tx = { account: from, to, data, value };
   await client.call(tx);
   const estimate = await client.estimateGas(tx);
@@ -219,6 +221,7 @@ async function send(client, provider, from, to, data, value, expectedChainId) {
   ) {
     throw new Error('The wallet account or network changed. Review the transaction again.');
   }
+  signal?.throwIfAborted();
   return hex(
     await provider.request({
       method: 'eth_sendTransaction',
@@ -238,15 +241,30 @@ async function send(client, provider, from, to, data, value, expectedChainId) {
   );
 }
 
-export async function createVault(client, provider, keys, deployment = OFFICIAL_DEPLOYMENT) {
+export async function createVault(
+  client,
+  provider,
+  keys,
+  deployment = OFFICIAL_DEPLOYMENT,
+  wallet = {},
+) {
   const d = await verifyFactory(client, deployment);
   const args = commitments(keys);
   const address = await checkedPrediction(client, keys, d);
   const code = await client.getCode({ address });
   if (code && code !== '0x') throw new Error('This vault already exists. Open it instead.');
-  const payer = await gasPayer(provider, d.chainId);
+  const payer = await gasPayer(provider, d.chainId, wallet);
   const data = encodeFunctionData({ abi: factoryAbi, functionName: 'createVault', args });
-  const hash = await send(client, provider, payer, d.factory, data, CREATION_FEE, d.chainId);
+  const hash = await send(
+    client,
+    provider,
+    payer,
+    d.factory,
+    data,
+    CREATION_FEE,
+    d.chainId,
+    wallet.signal,
+  );
   const receipt = await client.waitForTransactionReceipt({ hash });
   const created = receipt.logs.some((log) => {
     if (getAddress(log.address) !== getAddress(d.factory)) return false;
@@ -346,7 +364,13 @@ export function parseSignedPackage(input, expectedChainId = NETWORK.id) {
   return pkg;
 }
 
-export async function submitWithdrawal(client, provider, input, deployment = OFFICIAL_DEPLOYMENT) {
+export async function submitWithdrawal(
+  client,
+  provider,
+  input,
+  deployment = OFFICIAL_DEPLOYMENT,
+  wallet = {},
+) {
   const d = official(deployment);
   const p = parseSignedPackage(input, d.chainId);
   const v = await inspectVault(client, p.vault, d);
@@ -364,11 +388,11 @@ export async function submitWithdrawal(client, provider, input, deployment = OFF
     throw new Error('The contract and client disagree on the withdrawal digest.');
   if ((await client.getBlock()).timestamp > BigInt(p.withdrawal.deadline))
     throw new Error('The authorization has expired.');
-  const payer = await gasPayer(provider, d.chainId);
+  const payer = await gasPayer(provider, d.chainId, wallet);
   const data = encodeFunctionData({
     abi: vaultAbi,
     functionName: 'withdraw',
     args: [p.withdrawal, p.slhKey, p.slhSignature, p.mlKey, p.mlSignature],
   });
-  return send(client, provider, payer, p.vault, data, 0n, d.chainId);
+  return send(client, provider, payer, p.vault, data, 0n, d.chainId, wallet.signal);
 }
