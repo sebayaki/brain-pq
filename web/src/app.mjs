@@ -3,6 +3,8 @@ import { initWorkspace } from './workspace.mjs';
 import { NETWORK } from './network.mjs';
 import { checkedAddress } from './chain.mjs';
 import { icon } from './icons.mjs';
+import { ARGON2ID, ARGON2ID_MIB, SCRYPT, SCRYPT_MIB } from './recovery-profile.mjs';
+import { initKeyFlow } from './key-flow.mjs';
 import { estimateInput } from './strength.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -11,6 +13,7 @@ const form = $('key-form'),
   output = $('key-output'),
   pass = $('passphrase'),
   email = $('email');
+const flow = initKeyFlow($('key-flow'));
 let workerURL = null,
   worker = null,
   keys = null,
@@ -146,6 +149,7 @@ function setVisible(visible) {
 }
 $('reveal').addEventListener('click', () => setVisible(pass.type === 'password'));
 function lock() {
+  flow.reset();
   worker?.terminate();
   worker = null;
   if (workerURL) URL.revokeObjectURL(workerURL);
@@ -162,9 +166,10 @@ function lock() {
   form.hidden = false;
 }
 function showProgress(stage, fraction = 0) {
+  flow.update(stage, fraction);
   const labels = {
-    scrypt: 'Stretching passphrase with scrypt',
-    argon2id: 'Argon2id · 512 MiB · 16 passes',
+    scrypt: `scrypt · ${SCRYPT_MIB} MiB · p=${SCRYPT.p}`,
+    argon2id: `Argon2id · ${ARGON2ID_MIB} MiB · ${ARGON2ID.t} passes`,
     slh: 'Deriving hash-based key',
     ml: 'Deriving lattice-based key',
   };
@@ -271,7 +276,6 @@ document.addEventListener('click', (e) => {
     const parts = {
       TEMPLATE: $('offline-template').textContent,
       MARK: document.querySelector('.brand img').getAttribute('src'),
-      DIAGRAM: $('signature-diagram').getAttribute('src'),
       STYLES: document.querySelector('head style').textContent,
       WORKER: $('key-worker').textContent,
       APP: $('application').textContent,

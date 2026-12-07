@@ -24,15 +24,16 @@ async function bundle(entry) {
   });
   return { code: result.outputFiles[0].text, inputs: Object.keys(result.metafile.inputs) };
 }
-const [client, worker, rawTemplate, baseStyles, portfolioStyles, walletStyles, diagram, mark] =
+const [client, worker, rawTemplate, baseStyles, flowStyles, portfolioStyles, walletStyles, diagram, mark] =
   await Promise.all([
     bundle('app.mjs'),
     bundle('key-worker.mjs'),
     readFile(join(web, 'index.html'), 'utf8'),
     readFile(join(web, 'src/style.css'), 'utf8'),
+    readFile(join(web, 'src/key-flow.css'), 'utf8'),
     readFile(join(web, 'src/portfolio.css'), 'utf8'),
     readFile(join(web, 'src/wallet-picker.css'), 'utf8'),
-    readFile(join(web, 'assets/dual-signature.svg')),
+    readFile(join(web, 'assets/dual-signature.svg'), 'utf8'),
     readFile(join(web, 'assets/mark.svg')),
   ]);
 const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
@@ -61,18 +62,18 @@ for (const path of [...packages].sort()) {
     notices.push(name + ' ' + version + '\n' + (await readFile(join(directory, file), 'utf8')));
 }
 const escapeScript = (code) => code.replace(/<\/script/gi, '<\\/script');
+const page = template.replace('{{DIAGRAM}}', () => diagram.trimEnd());
 const parts = {
-  TEMPLATE: Buffer.from(template).toString('base64'),
+  TEMPLATE: Buffer.from(page).toString('base64'),
   MARK: 'data:image/svg+xml;base64,' + mark.toString('base64'),
-  DIAGRAM: 'data:image/svg+xml;base64,' + diagram.toString('base64'),
-  STYLES: [baseStyles, portfolioStyles, walletStyles].join('\n'),
+  STYLES: [baseStyles, flowStyles, portfolioStyles, walletStyles].join('\n'),
   APP: escapeScript(client.code),
   WORKER: escapeScript(worker.code),
   NOTICES: notices
     .join('\n\n')
     .replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]),
 };
-const html = template.replace(/\{\{([A-Z]+)\}\}/g, (_, name) => {
+const html = page.replace(/\{\{([A-Z]+)\}\}/g, (_, name) => {
   if (!(name in parts)) throw new Error('Unknown HTML slot ' + name);
   return parts[name];
 });
