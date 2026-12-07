@@ -9,6 +9,8 @@ BrainPQ derives both signing keys on the device using a fixed scrypt and Argon2i
 
 Reject strings with unpaired UTF-16 surrogates. Preserve email tags and periods. No provider-specific transformations apply. The private-email switch only affects the estimate displayed on screen. Key derivation uses the supplied email in either switch position.
 
+Read both inputs exactly as entered. An HTML `type="email"` field is unsuitable for the salt, because Chromium converts an internationalized domain to lowercase Punycode before the page reads the value: `user@bücher.example` becomes `user@xn--bcher-kva.example`. Earlier releases of the web client used such a field. If a vault was created with one in a Chromium-based browser from an email with an internationalized domain, enter the Punycode form to recover it.
+
 ## Procedure
 
 1. Use the normalized passphrase bytes as the scrypt password. Concatenate the ASCII prefix `BrainPQ/v3/scrypt`, one zero byte, and the normalized email bytes for the salt.

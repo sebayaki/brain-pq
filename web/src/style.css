@@ -285,7 +285,7 @@ textarea::placeholder {
 .entry-input input {
   padding-right: 41px;
 }
-.email-wrap input[type='email'] {
+.email-wrap input[type='text'] {
   padding-right: 110px;
 }
 .field-action {

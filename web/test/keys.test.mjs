@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPublicKey, verify } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { deriveKeys, normalizedInputs } from '../src/keys.mjs';
 
 const fromHex = (value) => Buffer.from(value.slice(2), 'hex');
@@ -15,6 +16,12 @@ test('preserves passphrase whitespace and email case, trims salt, and normalizes
   assert.throws(() => normalizedInputs('', ''), /passphrase/);
   assert.throws(() => normalizedInputs('abc\uD800', ''), /Unicode/);
   assert.throws(() => normalizedInputs('abc', '\uDC00'), /Unicode/);
+});
+
+test('collects the email salt in a plain text field that browsers leave as typed', async () => {
+  // Chromium rewrites an internationalized domain in a type="email" field to lowercase Punycode.
+  const page = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(page, /<input id="email"[^>]* type="text"/);
 });
 
 test('public recovery vector signs raw digest bytes in both pure FIPS schemes', async () => {
