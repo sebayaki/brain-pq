@@ -8,7 +8,7 @@
 ![Status: Research prototype](https://img.shields.io/badge/status-research_prototype-976225)
 [![License: BUSL-1.1](https://img.shields.io/badge/license-BUSL--1.1-326854)](LICENSE)
 
-[Open the Sepolia app](https://sebayaki.github.io/brain-pq/) · [Sepolia deployment](docs/deploy-sepolia.md) · [Protocol](docs/protocol.md) · [Development and tests](docs/development.md) · [License](LICENSE)
+[Open the Sepolia app](https://brainpq.sebayaki.com/) · [Sepolia deployment](docs/deploy-sepolia.md) · [Protocol](docs/protocol.md) · [Development and tests](docs/development.md) · [License](LICENSE)
 
 </div>
 
