@@ -5,7 +5,7 @@ import { checkedAddress } from './chain.mjs';
 import { icon } from './icons.mjs';
 import { ARGON2ID, ARGON2ID_MIB, SCRYPT, SCRYPT_MIB } from './recovery-profile.mjs';
 import { initKeyFlow } from './key-flow.mjs';
-import { estimateInput } from './strength.mjs';
+import { initResistance } from './resistance.mjs';
 
 const $ = (id) => document.getElementById(id);
 for (const el of document.querySelectorAll('i[data-icon]')) el.innerHTML = icon(el.dataset.icon);
@@ -133,14 +133,7 @@ $('saved').addEventListener('click', () => {
   if (workspace.hasSaved()) showVault(() => workspace.openSaved());
 });
 selectMethod(false);
-function updateEstimate() {
-  const meter = estimateInput(pass.value, email.value, $('private-email').checked);
-  document
-    .querySelectorAll('.strength-bars b')
-    .forEach((el, i) => el.classList.toggle('on', i < meter.level));
-  $('strength-text').textContent = meter.text;
-}
-form.addEventListener('input', updateEstimate);
+const updateEstimate = initResistance(form);
 function setVisible(visible) {
   pass.type = visible ? 'text' : 'password';
   $('reveal').setAttribute('aria-label', visible ? 'Hide passphrase' : 'Show passphrase');
@@ -278,6 +271,7 @@ document.addEventListener('click', (e) => {
       MARK: document.querySelector('.brand img').getAttribute('src'),
       STYLES: document.querySelector('head style').textContent,
       WORKER: $('key-worker').textContent,
+      ESTIMATOR: $('strength-worker').textContent,
       APP: $('application').textContent,
       NOTICES: document
         .querySelector('.license-notes')

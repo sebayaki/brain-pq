@@ -3,14 +3,41 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { estimateInput } from '../src/strength.mjs';
 
-test('only a private, distinct mailbox can contribute to the displayed estimate', () => {
+test('scores dictionary matches, repeated patterns and mixed random-looking inputs differently', () => {
+  const weak = estimateInput('password123');
+  assert.equal(weak.level, 1);
+  assert.ok(weak.bits < 12);
+  assert.match(weak.duration, /minutes/);
+  assert.ok(estimateInput('x'.repeat(40)).bits < 20);
+  const longer = estimateInput('x7Fn.fq27ZwHE8!z?AVtN30Q{m');
+  assert.ok(longer.bits > weak.bits);
+  assert.ok(longer.level >= 4);
+  assert.match(longer.duration, /years/);
+});
+
+test('private-email credit excludes hints, tags, domains, short names and related inputs', () => {
   const phrase = 'public test phrase';
   const email = 'hummingbird@example.invalid';
-  const plain = estimateInput(phrase, '', false);
-  assert.deepEqual(estimateInput(phrase, email, false), plain);
-  assert.deepEqual(estimateInput(phrase, 'test@example.invalid', true), plain);
-  assert.deepEqual(estimateInput(phrase, 'a+long-alias@example.invalid', true), plain);
-  assert.ok(estimateInput(phrase, email, true).level > plain.level);
-  assert.equal(estimateInput('', email, true).level, 0);
-  assert.ok(estimateInput('x'.repeat(40), '', false).level < 3);
+  const plain = estimateInput(phrase, email);
+  const opted = estimateInput(phrase, email, true);
+  assert.equal(plain.emailBits, 0);
+  assert.ok(opted.bits > plain.bits);
+  assert.ok(opted.emailBits > 0 && opted.emailBits <= 32);
+  assert.deepEqual(estimateInput(phrase, 'HUMMINGBIRD+TAG@example.invalid', true), opted);
+  for (const alias of ['a+long-alias', 'test', 'public.name', 'best-test-name', '한국어메일']) {
+    assert.equal(estimateInput(phrase, alias + '@example.invalid', true).emailBits, 0);
+  }
+  assert.equal(estimateInput(phrase, 'unrelated', true).emailBits, 0);
+  assert.equal(estimateInput(phrase, 'invalid@a@b', true).emailBits, 0);
+  assert.ok(estimateInput('hummingbird', email).bits < estimateInput('hummingbird').bits);
+});
+
+test('withholds numbers outside coverage and uses recovery-compatible Unicode normalization', () => {
+  for (const input of ['', '한국어로 고른 문장', 'x'.repeat(129)]) {
+    const result = estimateInput(input, 'distinct-private@example.invalid', true);
+    assert.equal(result.bits, null);
+    assert.equal(result.emailBits, 0);
+    assert.equal(result.duration, undefined);
+  }
+  assert.deepEqual(estimateInput('ｐａｓｓｗｏｒｄ'), estimateInput('password'));
 });

@@ -24,10 +24,11 @@ async function bundle(entry) {
   });
   return { code: result.outputFiles[0].text, inputs: Object.keys(result.metafile.inputs) };
 }
-const [client, worker, rawTemplate, baseStyles, flowStyles, portfolioStyles, walletStyles, diagram, mark] =
+const [client, worker, estimator, rawTemplate, baseStyles, flowStyles, portfolioStyles, walletStyles, diagram, mark] =
   await Promise.all([
     bundle('app.mjs'),
     bundle('key-worker.mjs'),
+    bundle('strength-worker.mjs'),
     readFile(join(web, 'index.html'), 'utf8'),
     readFile(join(web, 'src/style.css'), 'utf8'),
     readFile(join(web, 'src/key-flow.css'), 'utf8'),
@@ -42,7 +43,7 @@ if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Expected a numeric releas
 const template = rawTemplate.replace('{{VERSION}}', version);
 // Collect the license for each package with actual bundled modules, including nested versions.
 const packages = new Set();
-for (const input of [...client.inputs, ...worker.inputs]) {
+for (const input of [...client.inputs, ...worker.inputs, ...estimator.inputs]) {
   const m = input.match(/^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//);
   if (m) packages.add(m[1]);
 }
@@ -69,6 +70,7 @@ const parts = {
   STYLES: [baseStyles, flowStyles, portfolioStyles, walletStyles].join('\n'),
   APP: escapeScript(client.code),
   WORKER: escapeScript(worker.code),
+  ESTIMATOR: escapeScript(estimator.code),
   NOTICES: notices
     .join('\n\n')
     .replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]),
