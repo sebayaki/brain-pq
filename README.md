@@ -18,7 +18,7 @@ BrainPQ pairs **SLH-DSA-SHA2-128s** (hash-based) with **ML-DSA-44** (lattice-bas
 
 ### Inside a vault
 
-1. **Recover your keys.** Enter your passphrase and optional email salt. BrainPQ derives both signing keys on your device. Anyone who guesses those inputs can reproduce both keys.
+1. **Recover your keys.** Enter your passphrase and optional email salt. New vaults use scrypt followed by 16 passes of Argon2id with 512 MiB of memory. Both signing keys depend on those inputs. For a vault created with the original client, select **Recover an original scrypt-only vault**.
 2. **Open your vault.** The client derives its address locally. To create it, choose an installed Ethereum wallet to pay **0.01 Sepolia ETH** plus gas. You can also use the browser inside a mobile wallet.
 3. **Choose an asset.** Each vault shows its ETH, tokens and collectibles together. Start a withdrawal from the holding you want to send and review the recipient and amount. The connected client reads the current vault nonce and sets a one-hour expiry.
 4. **Approve the withdrawal.** Both keys sign the same transfer. For an air-gapped workflow, take the unsigned request to the offline signer, then bring the signed file back to a connected device. Choose the wallet that will pay gas to submit it. BrainPQ charges no fee on deposits or withdrawals.

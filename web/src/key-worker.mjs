@@ -21,9 +21,14 @@ self.onmessage = async ({ data }) => {
       if (deriving) throw new Error('Start a new worker to replace an active derivation.');
       deriving = true;
       try {
-        const next = await deriveKeys(data.passphrase, data.email, (stage, fraction) => {
-          if (current === generation) reply('progress', { stage, fraction });
-        });
+        const next = await deriveKeys(
+          data.passphrase,
+          data.email,
+          (stage, fraction) => {
+            if (current === generation) reply('progress', { stage, fraction });
+          },
+          data.profile,
+        );
         if (current !== generation) {
           next.clear();
           return;

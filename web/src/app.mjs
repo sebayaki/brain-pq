@@ -165,18 +165,20 @@ function lock() {
   output.hidden = true;
   form.hidden = false;
 }
-function showProgress(stage = 'stretch', fraction = 0) {
-  const label =
-    stage === 'stretch'
-      ? 'Stretching passphrase'
-      : stage === 'slh'
-        ? 'Deriving hash-based key'
-        : 'Deriving lattice-based key';
-  const percent = stage === 'stretch' ? Math.floor(fraction * 82) : stage === 'slh' ? 83 : 98;
-  const progress = output.querySelector('progress');
-  progress.value = percent;
+function showProgress(stage, fraction = 0) {
+  const labels = {
+    scrypt: 'Stretching passphrase with scrypt',
+    argon2id: 'Argon2id · 512 MiB · 16 passes',
+    slh: 'Deriving hash-based key',
+    ml: 'Deriving lattice-based key',
+  };
+  const label = labels[stage];
   const current = $('progress-stage');
   if (current.textContent !== label) current.textContent = label;
+  const progress = output.querySelector('progress');
+  progress.setAttribute('aria-label', label);
+  if (stage === 'scrypt' || stage === 'argon2id') progress.value = Math.floor(fraction * 100);
+  else progress.removeAttribute('value');
 }
 output.addEventListener('click', (e) => {
   if (e.target.closest('[data-lock]')) {
@@ -214,6 +216,7 @@ form.addEventListener('submit', (e) => {
   e.preventDefault();
   if (worker) return;
   if (!pass.value) return pass.reportValidity();
+  const profile = $('original-profile').checked ? 'v1' : 'v2';
   try {
     const active = startWorker();
     worker = active;
@@ -228,7 +231,7 @@ form.addEventListener('submit', (e) => {
       } else if (data.type === 'progress') showProgress(data.stage, data.fraction);
       else if (data.type === 'derived') {
         const { slhKey, mlKey, slhKeyHash, mlKeyHash } = data;
-        keys = { slhKey, mlKey, slhKeyHash, mlKeyHash };
+        keys = { slhKey, mlKey, slhKeyHash, mlKeyHash, profile };
         showVault(() => workspace.openKeys(expectedAddress));
       } else if (data.type === 'error') {
         restoreEntry(data.message);
@@ -242,9 +245,15 @@ form.addEventListener('submit', (e) => {
     entryError();
     output.hidden = false;
     form.hidden = true;
-    showProgress();
+    showProgress('scrypt');
     output.querySelector('h3').focus({ preventScroll: true });
-    active.postMessage({ type: 'derive', id: ++seq, passphrase: pass.value, email: email.value });
+    active.postMessage({
+      type: 'derive',
+      id: ++seq,
+      passphrase: pass.value,
+      email: email.value,
+      profile,
+    });
     form.reset();
     setVisible(false);
     updateEstimate();

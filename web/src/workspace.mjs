@@ -556,6 +556,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
     if (create) {
       if (
         !keys ||
+        keys.profile !== 'v2' ||
         s.mode !== 'owner' ||
         s.mismatch ||
         !s.absent ||

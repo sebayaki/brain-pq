@@ -92,6 +92,7 @@ function fingerprints(keys) {
 
 function identity(s, hasFiles) {
   const owner = s.mode === 'owner';
+  const original = owner && s.keys?.profile === 'v1';
   const inventory = !s.mismatch && (!owner || s.verified || s.rows);
   const title = s.mismatch
     ? 'Vault mismatch'
@@ -111,7 +112,7 @@ function identity(s, hasFiles) {
       heading +
       `<p class="pf-intro">${
         s.mismatch
-          ? 'These keys belong to a different vault. Check your passphrase and email salt.'
+          ? 'These keys belong to a different vault. Check your inputs and the original-vault recovery option.'
           : `Your keys are available on this device. Creating a vault on ${escape(NETWORK.name)} requires a build with a verified factory address.`
       }</p>`
     );
@@ -125,13 +126,17 @@ function identity(s, hasFiles) {
         : 'Verified vault · Watch only'
       : owner
         ? s.absent
-          ? 'Ready to create'
+          ? original
+            ? 'Original vault not found'
+            : 'Ready to create'
           : 'Verification required'
         : 'Watch only';
   const primary =
     owner && !s.verified
       ? s.absent
-        ? button('Create vault · 0.01 ETH', 'create', { style: 'light', mark: 'add' })
+        ? original
+          ? ''
+          : button('Create vault · 0.01 ETH', 'create', { style: 'light', mark: 'add' })
         : s.connectionError || s.loading
           ? ''
           : button('Check vault', 'refresh', { style: 'light', mark: 'refresh' })
@@ -151,7 +156,9 @@ function identity(s, hasFiles) {
     owner && !s.verified && !s.loading && !s.connectionError
       ? `<p class="pf-summary-note">${
           s.absent
-            ? `Creation costs 0.01 ${escape(NETWORK.name)} ETH plus network gas. Create your vault before depositing.`
+            ? original
+              ? 'Check your original passphrase and email salt. To open a new vault, turn off original-vault recovery.'
+              : `Creation costs 0.01 ${escape(NETWORK.name)} ETH plus network gas. Create your vault before depositing.`
             : 'Connect to the network to check whether this vault exists.'
         }</p>`
       : '';
