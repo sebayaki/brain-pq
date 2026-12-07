@@ -7,7 +7,6 @@ import { CREATION_FEE, TREASURY, predictVault, withdrawalDigest } from '../src/c
 import {
   authorizeTransferRequest,
   describeTransferAmount,
-  parseTransferRequest,
   prepareTransferRequest,
 } from '../src/transfer-request.mjs';
 
@@ -49,15 +48,12 @@ function client(nonce = 7n) {
 const prepare = (asset = eth, amount = '0.01') =>
   prepareTransferRequest(client(), { vault, asset, amount, recipient }, deployment, now);
 
-test('prepares from a verified deployed vault and round-trips an offline request', async () => {
+test('prepares and authorizes a withdrawal from a verified deployed vault', async () => {
   const request = await prepare();
   assert.equal(request.withdrawal.nonce, '7');
   assert.equal(request.withdrawal.deadline, '1900003600');
   assert.equal(describeTransferAmount(request.withdrawal), '0.01 ETH');
-  assert.deepEqual(
-    authorizeTransferRequest(JSON.stringify(request), keys, deployment, now + 2000),
-    request,
-  );
+  assert.equal(authorizeTransferRequest(request, keys, deployment, now + 2000), request);
   const next = await prepareTransferRequest(
     client(8n),
     { vault, asset: eth, amount: '0.01', recipient },
@@ -77,90 +73,43 @@ test('prepares from a verified deployed vault and round-trips an offline request
   );
 });
 
-test('requires canonical provenance, matching signing keys, digest and a valid deadline', async () => {
+test('binds both keys and the reviewed transfer to the official vault until expiry', async () => {
   const request = await prepare();
+  const authorize = (transfer, target = deployment, timestamp = now) =>
+    authorizeTransferRequest(transfer, keys, target, timestamp);
+  const sepolia = { ...deployment, chainId: 11155111 };
+  assert.throws(() => authorize(request, sepolia), /Sepolia/);
+  assert.throws(() => authorize({ ...request, chainId: sepolia.chainId }, sepolia), /digest/);
+  for (const key of ['slhKeyHash', 'mlKeyHash']) {
+    const wrong = { ...keys, [key]: keccak256('0x23') };
+    assert.throws(
+      () => authorizeTransferRequest(request, wrong, deployment, now),
+      /different vault/,
+    );
+  }
   assert.throws(
-    () => parseTransferRequest(request, { ...deployment, chainId: 11155111 }, now),
-    /Sepolia/,
+    () => authorize(request, { ...deployment, factory: address('aaa') }),
+    /different vault/,
   );
   assert.throws(
-    () =>
-      parseTransferRequest(
-        { ...request, chainId: 11155111 },
-        { ...deployment, chainId: 11155111 },
-        now,
-      ),
+    () => authorize({ ...request, withdrawal: { ...request.withdrawal, amount: '2' } }),
     /digest/,
   );
-  const wrong = { ...keys, mlKeyHash: keccak256('0x23') };
-  const otherVault = predictVault(wrong, deployment);
-  assert.throws(() => authorizeTransferRequest(request, wrong, deployment, now), /different vault/);
-  assert.throws(
-    () => parseTransferRequest({ ...request, ...wrong }, deployment, now),
-    /vault address/,
-  );
-  assert.throws(
-    () =>
-      parseTransferRequest(
-        {
-          ...request,
-          vault: otherVault,
-          digest: withdrawalDigest(otherVault, request.withdrawal, deployment.chainId),
-        },
-        deployment,
-        now,
-      ),
-    /vault address/,
-  );
-  assert.throws(
-    () => parseTransferRequest(request, { ...deployment, factory: address('aaa') }, now),
-    /vault address/,
-  );
-  assert.throws(
-    () =>
-      parseTransferRequest(
-        { ...request, withdrawal: { ...request.withdrawal, amount: '2' } },
-        deployment,
-        now,
-      ),
-    /digest/,
-  );
-  assert.throws(() => parseTransferRequest(request, deployment, now + 3_600_000), /expired/);
+  assert.throws(() => authorize(request, deployment, now + 3_600_000), /expired/);
   const extended = { ...request.withdrawal, deadline: '1900003601' };
   assert.throws(
-    () =>
-      parseTransferRequest(
-        {
-          ...request,
-          withdrawal: extended,
-          digest: withdrawalDigest(vault, extended, deployment.chainId),
-        },
-        deployment,
-        now,
-      ),
+    () => authorize({
+      ...request,
+      withdrawal: extended,
+      digest: withdrawalDigest(vault, extended, deployment.chainId),
+    }),
     /one-hour/,
   );
-  assert.throws(() => parseTransferRequest(request, null), /not been released/);
+  assert.throws(() => authorize(request, null), /not been released/);
   await assert.rejects(
     prepareTransferRequest(null, { vault, asset: eth, recipient, amount: '1' }, null),
     /not been released/,
   );
-});
-
-test('rejects additional metadata, incorrect version, unsafe numeric inputs and oversized documents', async () => {
-  const request = await prepare();
-  for (const invalid of [
-    { ...request, symbol: 'ETH' },
-    { ...request, format: 'other' },
-    { ...request, chainId: 5 },
-    { ...request, withdrawal: { ...request.withdrawal, decimals: 18 } },
-    { ...request, withdrawal: { ...request.withdrawal, amount: Number.MAX_SAFE_INTEGER + 1 } },
-  ])
-    assert.throws(
-      () => parseTransferRequest(invalid, deployment, now),
-      /transfer request for Ethereum mainnet/,
-    );
-  assert.throws(() => parseTransferRequest(' '.repeat(4097), deployment, now), /too large/);
 });
 
 test('keeps amounts exact, binds token identity and uses trusted metadata for review', async () => {

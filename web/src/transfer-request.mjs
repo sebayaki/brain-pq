@@ -11,18 +11,7 @@ import {
   withdrawalDigest,
 } from './chain.mjs';
 
-const FORMAT = 'brainpq-transfer-request-v1';
 const LIFETIME = 3600n;
-const requestFields = [
-  'format',
-  'chainId',
-  'vault',
-  'slhKeyHash',
-  'mlKeyHash',
-  'withdrawal',
-  'digest',
-];
-const transferFields = ['kind', 'token', 'recipient', 'amount', 'tokenId', 'nonce', 'deadline'];
 
 function knownAsset(kind, token, chainId) {
   return assetsForNetwork(chainId).find((asset) =>
@@ -71,73 +60,30 @@ export async function prepareTransferRequest(
     deadline: BigInt(Math.floor(now / 1000)) + LIFETIME,
   });
   return {
-    format: FORMAT,
     chainId: deployment.chainId,
     vault: v.address,
-    slhKeyHash: v.slhKeyHash,
-    mlKeyHash: v.mlKeyHash,
     withdrawal,
     digest: withdrawalDigest(v.address, withdrawal, deployment.chainId),
   };
 }
 
-function hasFields(value, fields) {
-  return (
-    value &&
-    typeof value === 'object' &&
-    Object.keys(value).length === fields.length &&
-    fields.every((key) => Object.hasOwn(value, key))
-  );
-}
-
-export function parseTransferRequest(input, deployment = OFFICIAL_DEPLOYMENT, now = Date.now()) {
-  if (!deployment) throw new Error(`The ${NETWORK.name} deployment has not been released.`);
-  if (typeof input === 'string' && input.length > 4096)
-    throw new Error('The transfer request is too large.');
-  const p = typeof input === 'string' ? JSON.parse(input) : input;
-  if (
-    !hasFields(p, requestFields) ||
-    p.format !== FORMAT ||
-    p.chainId !== deployment.chainId ||
-    !hasFields(p.withdrawal, transferFields) ||
-    typeof p.withdrawal.kind !== 'number' ||
-    !transferFields.slice(1).every((key) => typeof p.withdrawal[key] === 'string')
-  ) {
-    throw new Error(`Select a BrainPQ transfer request for ${networkName(deployment.chainId)}.`);
-  }
-  const vault = checkedAddress(p.vault);
-  if (predictVault(p, deployment) !== vault) {
-    throw new Error('The request does not match its official vault address.');
-  }
-  const withdrawal = normalizeWithdrawal(p.withdrawal);
-  if (withdrawalDigest(vault, withdrawal, deployment.chainId) !== p.digest)
-    throw new Error('The request digest does not match.');
-  const remaining = BigInt(withdrawal.deadline) - BigInt(Math.floor(now / 1000));
-  if (remaining <= 0n) throw new Error('This request has expired. Prepare a fresh transfer.');
-  if (remaining > LIFETIME)
-    throw new Error('The request exceeds the one-hour authorization window.');
-  return {
-    ...p,
-    vault,
-    withdrawal,
-    slhKeyHash: p.slhKeyHash.toLowerCase(),
-    mlKeyHash: p.mlKeyHash.toLowerCase(),
-  };
-}
-
 export function authorizeTransferRequest(
-  input,
+  request,
   keys,
   deployment = OFFICIAL_DEPLOYMENT,
   now = Date.now(),
 ) {
-  const request = parseTransferRequest(input, deployment, now);
-  if (
-    keys?.slhKeyHash?.toLowerCase() !== request.slhKeyHash ||
-    keys?.mlKeyHash?.toLowerCase() !== request.mlKeyHash
-  ) {
+  if (!deployment) throw new Error(`The ${NETWORK.name} deployment has not been released.`);
+  if (request.chainId !== deployment.chainId)
+    throw new Error(`This transfer does not belong to ${networkName(deployment.chainId)}.`);
+  if (!keys || predictVault(keys, deployment) !== request.vault)
     throw new Error('These signing keys belong to a different vault.');
-  }
+  if (withdrawalDigest(request.vault, request.withdrawal, request.chainId) !== request.digest)
+    throw new Error('The transfer details do not match the reviewed digest.');
+  const remaining = BigInt(request.withdrawal.deadline) - BigInt(Math.floor(now / 1000));
+  if (remaining <= 0n) throw new Error('This request has expired. Prepare a fresh transfer.');
+  if (remaining > LIFETIME)
+    throw new Error('The request exceeds the one-hour authorization window.');
   return request;
 }
 

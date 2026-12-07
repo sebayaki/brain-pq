@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 import { sepolia } from 'viem/chains';
 
-// A build targets one network. Imported files and wallet state cannot change this selection.
+// Each build targets one network regardless of the connected wallet.
 export const NETWORK = sepolia;
 export const CHAIN_HEX = '0x' + NETWORK.id.toString(16);
 export const RPC_URLS = [

@@ -5,8 +5,7 @@ import {
   checkedAddress,
   createVault,
   inspectVault,
-  makeSignedPackage,
-  parseSignedPackage,
+  makeSignedWithdrawal,
   predictVault,
   publicClient,
   submitWithdrawal,
@@ -99,7 +98,6 @@ export function errorText(err, context = '') {
     return `Add ${NETWORK.name} ETH to the wallet paying gas, then try again.`;
   if (/amount exceeds the available balance/i.test(causes))
     return 'Check the available balance and enter a smaller amount.';
-  if (err instanceof SyntaxError) return 'Choose a transfer file exported by BrainPQ.';
   if (
     /returned no data|contractfunctionreverted|execution reverted|reverted with|contract call reverted/i.test(
       causes,
@@ -137,18 +135,6 @@ function updateBalanceWarning(s) {
   s.balanceWarning = s.rows?.some((row) => row.stale || row.balance == null)
     ? 'Some balances could not be updated. Retry to check them again.'
     : '';
-}
-function download(name, value) {
-  const url = URL.createObjectURL(
-    new Blob([JSON.stringify(value, null, 2) + '\n'], { type: 'application/json' }),
-  );
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 const sameKeys = (keys, other) =>
   !!keys && !!other && keys.slhKeyHash === other.slhKeyHash && keys.mlKeyHash === other.mlKeyHash;
@@ -227,17 +213,9 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
       field && typeof active.selectionStart === 'number'
         ? [active.selectionStart, active.selectionEnd]
         : null;
-    const files = [...root.querySelectorAll('dialog input[type="file"]')].filter(
-      (input) => input.files.length,
-    );
     root.innerHTML = panelMarkup({ ...s, keys: getKeys(), watch: saved.list });
     const modal = root.querySelector('dialog[data-dialog]');
     if (modal) {
-      for (const input of files) {
-        const type = input.closest('form')?.dataset.form;
-        const fresh = modal.querySelector(`[data-form="${CSS.escape(type)}"] input[type="file"]`);
-        fresh?.replaceWith(input);
-      }
       modal.showModal();
       modal.addEventListener('cancel', (event) => {
         event.preventDefault();
@@ -266,7 +244,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
     }
   }
   function updateBackground(s) {
-    // Do not replace a selected file, text selection or transfer action underneath the user.
+    // Keep active dialogs and transfer forms in place while balances update.
     if (!s.dialog && !s.draft && !s.request && !s.signed && !s.pending) draw();
   }
   function closeDialog(s) {
@@ -485,7 +463,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
       if (identity.status === 'rejected') {
         s.verified = null;
         if (wasVerified)
-          s.connectionError = `We couldn’t verify this vault on ${NETWORK.name}. Retry before preparing a transfer.`;
+          s.connectionError = `We couldn’t verify this vault on ${NETWORK.name}. Retry to unlock it.`;
       }
     } else {
       try {
@@ -559,8 +537,8 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
     if (hasSaved()) openWatch(saved.active || saved.list[0].address);
   }
   function validSigned(s, pkg) {
-    if (!s.verified || s.address !== pkg.vault)
-      throw new Error('Choose a signed transfer for the verified vault shown here.');
+    if (s.mode !== 'owner' || !s.verified || s.address !== pkg?.vault)
+      throw new Error('Unlock and verify this vault before submitting a transfer.');
     if (
       !sameKeys(s.verified, { slhKeyHash: keccak256(pkg.slhKey), mlKeyHash: keccak256(pkg.mlKey) })
     )
@@ -672,7 +650,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
     }
     if (s.pending) return;
     s.message = s.error = s.dialogError = '';
-    if (['open-asset', 'open-files', 'open-watch'].includes(name)) {
+    if (name === 'open-asset' || name === 'open-watch') {
       s.dialog = name.slice(5);
       draw();
       return;
@@ -709,7 +687,15 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
         );
       case 'send': {
         const asset = s.rows?.[Number(el.dataset.row)];
-        if (!s.verified || s.checkingVerification || !asset || asset.stale || !(asset.balance > 0n))
+        if (
+          s.mode !== 'owner' ||
+          !s.verified ||
+          s.checkingVerification ||
+          s.connectionError ||
+          !asset ||
+          asset.stale ||
+          !(asset.balance > 0n)
+        )
           return;
         s.draft = { asset, recipient: '', amount: asset.kind === 2 ? '1' : '' };
         draw('[name="recipient"]');
@@ -729,12 +715,6 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
         newTransfer(s);
         draw('.ws-heading h1');
         break;
-      case 'export-request':
-        download('brainpq-transfer-request.json', s.request);
-        break;
-      case 'export-signed':
-        download('brainpq-signed-transfer.json', s.signed);
-        break;
       case 'sign':
         return task(
           'Signing with both keys…',
@@ -745,7 +725,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
               throw new Error('Unlock the keys for this vault.');
             const signatures = await signDigest(req.digest);
             if (!current() || !sameKeys(keys, getKeys())) return;
-            s.signed = makeSignedPackage(req.vault, req.withdrawal, { ...keys, ...signatures });
+            s.signed = makeSignedWithdrawal(req.vault, req.withdrawal, { ...keys, ...signatures });
           },
           '.ws-transfer h2',
         );
@@ -792,7 +772,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
     try {
       switch (form.dataset.form) {
         case 'prepare': {
-          if (!s.verified || !s.draft || (s.mode === 'owner' && !sameKeys(s.verified, getKeys())))
+          if (s.mode !== 'owner' || !s.draft || !sameKeys(s.verified, getKeys()))
             throw new Error('Check this vault before preparing a transfer.');
           return task(
             'Preparing transfer…',
@@ -827,32 +807,6 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
               persist();
             },
             '[data-action="open-asset"]',
-          );
-        }
-        case 'unsigned':
-        case 'signed': {
-          const type = form.dataset.form,
-            file = form.elements.file.files[0];
-          if (!file || file.size > 48000)
-            throw new Error('Choose a BrainPQ JSON file up to 48 KB.');
-          return task(
-            'Checking transfer file…',
-            async (s, current) => {
-              const text = await file.text();
-              if (!current()) return;
-              if (type === 'unsigned') {
-                const req = authorizeTransferRequest(text, getKeys());
-                if (s.mode !== 'owner' || s.mismatch || s.absent || req.vault !== s.address)
-                  throw new Error('Open this request with the keys for its vault.');
-                s.request = req;
-              } else {
-                const pkg = parseSignedPackage(text);
-                validSigned(s, pkg);
-                s.signed = pkg;
-              }
-              s.dialog = null;
-            },
-            '.ws-transfer h2',
           );
         }
       }

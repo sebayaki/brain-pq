@@ -19,9 +19,9 @@ import {
   TREASURY,
   createVault,
   inspectVault,
-  makeSignedPackage,
+  makeSignedWithdrawal,
   normalizeWithdrawal,
-  parseSignedPackage,
+  verifySignedWithdrawal,
   predictVault,
   submitWithdrawal,
   withdrawalDigest,
@@ -54,23 +54,23 @@ const keys = { slhKeyHash: keccak256(proofs.slhKey), mlKeyHash: keccak256(proofs
 test('matches the independently signed Solidity fork withdrawal digest', () => {
   assert.equal(withdrawalDigest(vault, withdrawal, 1), reference);
   assert.notEqual(withdrawalDigest(vault, withdrawal), reference);
-  const pkg = makeSignedPackage(vault, withdrawal, proofs, 1);
-  assert.throws(() => parseSignedPackage(pkg), /Sepolia/);
-  const readMainnet = (input) => parseSignedPackage(input, 1);
-  assert.deepEqual(readMainnet(JSON.stringify(pkg)), pkg);
+  const pkg = makeSignedWithdrawal(vault, withdrawal, proofs, 1);
+  assert.throws(() => verifySignedWithdrawal(pkg), /Sepolia/);
+  const verifyMainnet = (input) => verifySignedWithdrawal(input, 1);
+  assert.deepEqual(verifyMainnet(pkg), pkg);
   assert.throws(
-    () => readMainnet({ ...pkg, withdrawal: { ...withdrawal, amount: '124' } }),
+    () => verifyMainnet({ ...pkg, withdrawal: { ...withdrawal, amount: '124' } }),
     /digest/,
   );
-  assert.throws(() => readMainnet({ ...pkg, chainId: 2 }), /mainnet/);
-  assert.throws(() => readMainnet({ ...pkg, mlSignature: '0xaabb' }), /ML signature/);
+  assert.throws(() => verifyMainnet({ ...pkg, chainId: 2 }), /mainnet/);
+  assert.throws(() => verifyMainnet({ ...pkg, mlSignature: '0xaabb' }), /ML signature/);
   assert.throws(
-    () => readMainnet({ ...pkg, mlSignature: '0x' + '00'.repeat(2420) }),
+    () => verifyMainnet({ ...pkg, mlSignature: '0x' + '00'.repeat(2420) }),
     /signatures are invalid/,
   );
 });
 
-test('enforces canonical integer widths and asset shapes for offline signing', () => {
+test('enforces canonical integer widths and asset shapes for withdrawals', () => {
   for (const invalid of [1.25, Number.MAX_SAFE_INTEGER + 1, 1n << 256n, '012', '-1', true]) {
     assert.throws(() => normalizeWithdrawal({ ...withdrawal, amount: invalid }));
   }
@@ -95,7 +95,7 @@ test('unreleased build disables prediction, creation and broadcast before any RP
   await assert.rejects(createVault(null, null, keys, null), /not been released/);
   await assert.rejects(inspectVault(null, vault, null), /not been released/);
   await assert.rejects(
-    submitWithdrawal(null, null, makeSignedPackage(vault, withdrawal, proofs), null),
+    submitWithdrawal(null, null, makeSignedWithdrawal(vault, withdrawal, proofs), null),
     /not been released/,
   );
 });
@@ -161,7 +161,7 @@ test('checks official factory, provenance, nonce, commitments, simulation and wa
     mlKeyHash: keccak256(mlKey),
   });
   const message = hexToBytes(withdrawalDigest(predicted, withdrawal));
-  const pkg = makeSignedPackage(predicted, withdrawal, {
+  const pkg = makeSignedWithdrawal(predicted, withdrawal, {
     slhKey,
     mlKey,
     slhSignature: bytesToHex(slh_dsa_sha2_128s.sign(message, slh.secretKey)),

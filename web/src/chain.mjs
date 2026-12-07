@@ -24,7 +24,7 @@ import { connectWallet } from './wallets.mjs';
 import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
 import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
 
-// Only a reviewed release can set this manifest. Never populate it from storage, URLs or imported packages.
+// Only a reviewed release can set this manifest. Never populate it from storage or URLs.
 if (deployment && deployment.chainId !== NETWORK.id) {
   throw new Error('The deployment manifest does not match the client network.');
 }
@@ -32,7 +32,6 @@ export const OFFICIAL_DEPLOYMENT = deployment;
 export const CREATION_FEE = 10_000_000_000_000_000n;
 export const TREASURY = '0x504326f3Dc9b4dE9191D34144b5280Cf4Eb8EC97';
 const GAS_CAP = 16_777_216n;
-const PACKAGE_FORMAT = 'brainpq-withdrawal-v1';
 const fields = [
   { name: 'kind', type: 'uint8' },
   { name: 'token', type: 'address' },
@@ -327,11 +326,10 @@ export function withdrawalDigest(vault, withdrawal, chainId = NETWORK.id) {
   });
 }
 
-export function makeSignedPackage(vault, withdrawal, proofs, chainId = NETWORK.id) {
+export function makeSignedWithdrawal(vault, withdrawal, proofs, chainId = NETWORK.id) {
   const w = normalizeWithdrawal(withdrawal);
   const address = checkedAddress(vault);
   return {
-    format: PACKAGE_FORMAT,
     chainId,
     vault: address,
     withdrawal: w,
@@ -343,25 +341,24 @@ export function makeSignedPackage(vault, withdrawal, proofs, chainId = NETWORK.i
   };
 }
 
-export function parseSignedPackage(input, expectedChainId = NETWORK.id) {
-  if (typeof input === 'string' && input.length > 48_000)
-    throw new Error('The authorization file is too large.');
-  const p = typeof input === 'string' ? JSON.parse(input) : input;
-  if (!p || p.format !== PACKAGE_FORMAT || p.chainId !== expectedChainId)
-    throw new Error(
-      `Select a BrainPQ withdrawal authorization for ${networkName(expectedChainId)}.`,
-    );
-  const pkg = makeSignedPackage(p.vault, p.withdrawal, p, expectedChainId);
-  if (pkg.digest !== p.digest)
+export function verifySignedWithdrawal(signed, expectedChainId = NETWORK.id) {
+  if (signed.chainId !== expectedChainId)
+    throw new Error(`This withdrawal does not belong to ${networkName(expectedChainId)}.`);
+  const verified = makeSignedWithdrawal(signed.vault, signed.withdrawal, signed, expectedChainId);
+  if (verified.digest !== signed.digest)
     throw new Error('The withdrawal fields do not match the signed digest.');
-  const message = hexToBytes(pkg.digest);
+  const message = hexToBytes(verified.digest);
   if (
-    !slh_dsa_sha2_128s.verify(hexToBytes(pkg.slhSignature), message, hexToBytes(pkg.slhKey)) ||
-    !ml_dsa44.verify(hexToBytes(pkg.mlSignature), message, hexToBytes(pkg.mlKey))
+    !slh_dsa_sha2_128s.verify(
+      hexToBytes(verified.slhSignature),
+      message,
+      hexToBytes(verified.slhKey),
+    ) ||
+    !ml_dsa44.verify(hexToBytes(verified.mlSignature), message, hexToBytes(verified.mlKey))
   ) {
     throw new Error('The authorization signatures are invalid.');
   }
-  return pkg;
+  return verified;
 }
 
 export async function submitWithdrawal(
@@ -372,7 +369,7 @@ export async function submitWithdrawal(
   wallet = {},
 ) {
   const d = official(deployment);
-  const p = parseSignedPackage(input, d.chainId);
+  const p = verifySignedWithdrawal(input, d.chainId);
   const v = await inspectVault(client, p.vault, d);
   if (v.slhKeyHash !== keccak256(p.slhKey) || v.mlKeyHash !== keccak256(p.mlKey))
     throw new Error('The signatures belong to a different vault.');

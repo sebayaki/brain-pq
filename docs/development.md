@@ -51,9 +51,9 @@ Key recovery works offline. The testnet client reads Sepolia balances through pu
 
 ### Sepolia transfer workflow
 
-1. Open a deployed BrainPQ vault on a connected device. Choose a holding, enter the recipient and amount, and review the transfer. The client reads the current nonce from the vault and gives the request a one-hour lifetime.
-2. To sign offline, export the unsigned request and open it in the offline client with the vault's keys unlocked. Review the vault, asset, recipient and amount before creating the two signatures.
-3. Bring the signed file to the connected client for relay. It checks the signatures, vault ownership, current nonce and expiry before requesting the gas payer's wallet confirmation. If the request has expired or another withdrawal advanced the nonce, prepare a new request on the connected device.
+1. Unlock a deployed BrainPQ vault on a connected device. Choose a holding, enter the recipient and amount, and review the transfer. The client reads the current nonce from the vault and gives the request a one-hour lifetime.
+2. Choose **Sign transfer**. The signing worker uses both recovered keys on this device.
+3. Choose **Submit with wallet** and select the wallet paying gas. Before broadcasting, the client checks both signatures, vault key commitments, current nonce and expiry. If the withdrawal has expired or the nonce has changed, prepare the transfer again.
 
 The strength estimate is a local heuristic. The [derivation profile](derivation.md) specifies normalization, KDF parameters and interoperability vectors.
 

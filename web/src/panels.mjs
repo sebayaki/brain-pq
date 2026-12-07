@@ -24,7 +24,6 @@ const localGlyphs = {
   watch:
     '<path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/>',
   bookmarks: '<path d="M5 5.5h12v15L11 17l-6 3.5zM9 2h11v14"/>',
-  file: '<path d="M6 2.5h8l4 4v15H6zM14 3v4h4M9 13h6m-6 4h4"/>',
   hashTree:
     '<path d="M3 4l4.5 7L12 4l4.5 7L21 4m-13.5 7 4.5 7 4.5-7"/><circle cx="12" cy="18" r="2"/>',
   lattice:
@@ -91,7 +90,7 @@ function fingerprints(keys) {
     <dl>${print('SLH-DSA', 'Hash-based', keys.slhKeyHash, 'hashTree')}${print('ML-DSA', 'Lattice-based', keys.mlKeyHash, 'lattice')}</dl></section>`;
 }
 
-function identity(s, hasFiles) {
+function identity(s) {
   const owner = s.mode === 'owner';
   const inventory = !s.mismatch && (!owner || s.verified || s.rows);
   const title = s.mismatch
@@ -106,7 +105,7 @@ function identity(s, hasFiles) {
           ? 'Watched vault'
           : 'Watched address';
   const heading = `<header class="pf-heading ws-heading"><div><h1 tabindex="-1">${title}</h1></div>
-    <div class="pf-tools">${!owner ? button('Watchlist', 'open-watch', { mark: 'bookmarks' }) : ''}${hasFiles ? button('Transfer files', 'open-files', { mark: 'file' }) : ''}${button(owner ? 'Lock & close' : 'Close', 'exit', { mark: owner ? 'lock' : 'close' })}</div></header>`;
+    <div class="pf-tools">${!owner ? button('Watchlist', 'open-watch', { mark: 'bookmarks' }) : ''}${button(owner ? 'Lock & close' : 'Close', 'exit', { mark: owner ? 'lock' : 'close' })}</div></header>`;
   if (!s.address || s.mismatch)
     return (
       heading +
@@ -187,12 +186,12 @@ function skeletonRows(canSend) {
   ).join('');
 }
 function holdings(s) {
+  const showTransferColumn = s.mode === 'owner' && s.verified;
   const rows = (s.rows || []).flatMap((asset, index) => {
     if (asset.balance === 0n) return [];
     const [name, mark, symbol] = holdingsName(asset);
     const stale = asset.stale || !!s.connectionError;
     const canSend =
-      s.verified &&
       !s.checkingVerification &&
       !stale &&
       asset.balance > 0n &&
@@ -205,7 +204,7 @@ function holdings(s) {
     return [
       `<tr><th scope="row"><div class="pf-asset"><span class="pf-coin pf-coin-${mark}">${glyph(mark, 21)}</span><div><strong>${escape(name)}</strong><small title="${escape(asset.contract)}">${escape(detail)}</small></div></div></th>
       <td class="pf-standard">${asset.kind === 0 ? 'Native' : kinds[asset.kind]}</td><td class="pf-quantity">${escape(balance(asset))}${units ? ` <small>${escape(units)}</small>` : ''}${stale && asset.balance != null ? '<span class="pf-stale">Last checked</span>' : ''}</td>
-      ${s.verified ? `<td class="pf-row-action">${canSend ? button(s.mode === 'owner' ? 'Send' : 'Prepare', 'send', { mark: 'upRight', attributes: `data-row="${index}" aria-label="${s.mode === 'owner' ? 'Send' : 'Prepare transfer of'} ${escape(name)}"` }) : ''}</td>` : ''}</tr>`,
+      ${showTransferColumn ? `<td class="pf-row-action">${canSend ? button('Send', 'send', { mark: 'upRight', attributes: `data-row="${index}" aria-label="Send ${escape(name)}"` }) : ''}</td>` : ''}</tr>`,
     ];
   });
   const checking = s.loading || s.discovery === 'searching';
@@ -228,9 +227,9 @@ function holdings(s) {
   if (failed) {
     body = `<div class="pf-error" role="alert"><div><strong>Unable to load holdings</strong><p>${escape(s.connectionError)}</p></div>${button('Retry', 'retry', { mark: 'refresh' })}</div>`;
   } else if (working) {
-    body = `<div class="pf-skeleton-ledger" role="status"><span class="pf-sr">${s.loading ? 'Reading balances' : 'Discovering holdings'}</span>${ledger(skeletonRows(s.verified), s.verified)}</div>`;
+    body = `<div class="pf-skeleton-ledger" role="status"><span class="pf-sr">${s.loading ? 'Reading balances' : 'Discovering holdings'}</span>${ledger(skeletonRows(showTransferColumn), showTransferColumn)}</div>`;
   } else {
-    body = rows.length ? ledger(rows.join(''), s.verified) : emptyPortfolio(s);
+    body = rows.length ? ledger(rows.join(''), showTransferColumn) : emptyPortfolio(s);
     if (status)
       body += `<div class="pf-discovery" role="status"><span>${escape(status)}</span>${retry ? button('Retry', 'retry') : ''}</div>`;
   }
@@ -240,7 +239,7 @@ function holdings(s) {
 
 function transfer(s) {
   const p = s.signed ?? s.request;
-  if (!p && !s.draft) return '';
+  if (s.mode !== 'owner' || (!p && !s.draft)) return '';
   let title, content, controls;
   if (p) {
     const w = p.withdrawal;
@@ -265,32 +264,20 @@ function transfer(s) {
         (s.receipt ? '' : button('Check confirmation', 'receipt', { style: 'solid' })) +
         button('Done', 'cancel-transfer');
     } else if (s.signed) {
-      content +=
-        '<p>Anyone with the signed file can submit this exact transfer before it expires.</p>';
       controls =
         (s.verified
           ? button('Submit with wallet', 'broadcast', { style: 'solid', mark: 'upRight' })
           : '') +
-        button('Save signed file', 'export-signed', { mark: 'download' }) +
         button('Close', 'cancel-transfer');
     } else {
-      if (s.mode === 'watch')
-        content +=
-          '<p>Take the unsigned request to your signing device, then bring the signed file back here.</p>';
       controls =
-        (s.mode === 'owner'
-          ? button('Sign transfer', 'sign', { style: 'solid', mark: 'key' })
-          : '') +
-        button('Save unsigned request', 'export-request', {
-          style: s.mode === 'watch' ? 'solid' : 'quiet',
-          mark: 'download',
-        }) +
-        button(s.draft ? 'Edit' : 'Close', s.draft ? 'edit' : 'cancel-transfer');
+        button('Sign transfer', 'sign', { style: 'solid', mark: 'key' }) +
+        button('Edit', 'edit');
     }
   } else {
     const { asset, recipient, amount } = s.draft;
     const [name, , symbol] = holdingsName(asset);
-    title = s.mode === 'owner' ? `Send ${name}` : `Prepare transfer of ${name}`;
+    title = `Send ${name}`;
     const label =
       asset.kind === 1 && asset.decimals == null
         ? 'Amount in base units'
@@ -308,7 +295,7 @@ function transfer(s) {
   return `<section class="ws-transfer pf-transfer" id="transfer-panel"><h2 tabindex="-1">${escape(title)}</h2>${content}${controls ? `<div class="pf-action-row">${controls}</div>` : ''}</section>`;
 }
 
-function portfolioDialog(s, canSign) {
+function portfolioDialog(s) {
   if (!s.dialog) return '';
   let title, body;
   if (s.dialog === 'asset') {
@@ -322,7 +309,7 @@ function portfolioDialog(s, canSign) {
       )
       .join('')}</div></fieldset>
       ${field('Contract address', 'asset-contract', a.contract, inputAddress)}${a.kind >= 2 ? field('Token ID', 'asset-id', a.id, integer) : ''}<div class="pf-action-row">${submit('Add token')}</div></form>`;
-  } else if (s.dialog === 'watch') {
+  } else {
     title = 'Your watchlist';
     body = `<ul class="pf-watchlist">${s.watch
       .map(
@@ -334,36 +321,15 @@ function portfolioDialog(s, canSign) {
           }</li>`,
       )
       .join('')}</ul>${button('Remove current address', 'forget')}`;
-  } else {
-    title = 'Import a transfer';
-    const fileForm = (type, label, note) =>
-      `<form class="pf-file" data-form="${type}"><label class="pf-field"><span>${label}</span><input type="file" name="file" accept=".json,application/json" required></label><p>${note}</p>${submit('Review file')}</form>`;
-    body =
-      (canSign
-        ? fileForm(
-            'unsigned',
-            'Unsigned request',
-            'Review the transfer before signing it with your two keys.',
-          )
-        : '') +
-      (s.verified
-        ? fileForm(
-            'signed',
-            'Signed transfer',
-            'Verify a signed file before submitting it to the network.',
-          )
-        : '');
   }
   return `<dialog data-dialog="${s.dialog}" class="portfolio-dialog" aria-labelledby="portfolio-dialog-title"><header><h2 id="portfolio-dialog-title">${title}</h2><button class="pf-close" aria-label="Close dialog" data-action="close-dialog" type="button">${glyph('close')}</button></header>
     ${body}<p class="pf-dialog-status" role="${s.dialogError ? 'alert' : 'status'}" ${s.dialogError || s.pending ? '' : 'hidden'}>${escape(s.dialogError || s.pending)}</p></dialog>`;
 }
 export function panelMarkup(s) {
   const inventory = !s.mismatch && (s.mode === 'watch' || s.verified || s.rows);
-  const canSign = s.address && s.mode === 'owner' && !s.mismatch && !s.absent;
-  const hasFiles = !s.draft && !s.request && !s.signed && (canSign || s.verified);
   const feedback = s.error || s.pending || s.message || (!inventory && s.connectionError);
-  return `<div class="vault-workspace">${identity(s, hasFiles)}
+  return `<div class="vault-workspace">${identity(s)}
     ${!s.dialog && feedback ? `<div class="pf-status" role="${s.error || s.connectionError ? 'alert' : 'status'}">${escape(feedback)}${s.connectionError && !inventory ? button('Retry', 'retry') : ''}</div>` : ''}
     ${transfer(s)}${inventory ? holdings(s) : ''}${fingerprints(s.mode === 'owner' ? s.keys : s.verified)}
-    ${portfolioDialog(s, canSign)}</div>`;
+    ${portfolioDialog(s)}</div>`;
 }

@@ -184,5 +184,4 @@ test('gives a specific recovery action for wallet, token, transport and balance 
   assert.match(errorText(new Error('insufficient funds for gas')), /wallet paying gas/);
   assert.match(errorText(new Error('The amount exceeds the available balance')), /smaller amount/);
   assert.match(errorText({ shortMessage: 'HTTP request failed.' }), /connection|offline/);
-  assert.match(errorText(new SyntaxError('Unexpected token')), /exported by BrainPQ/);
 });

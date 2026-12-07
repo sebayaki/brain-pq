@@ -29,7 +29,7 @@ export function chooseGasWallet(registry, { signal, purpose } = {}) {
   const guidance = landing
     ? creation
       ? 'Open BrainPQ in your wallet app to start a new session.'
-      : 'Save your signed transfer file first, then import it in your wallet app’s new BrainPQ session.'
+      : 'Open BrainPQ in your wallet app, unlock your vault, and enter the transfer again.'
     : location.protocol === 'file:'
       ? 'Open this file in a desktop browser with your wallet extension enabled. The extension may need permission to access local files.'
       : 'Enable a wallet extension in this browser, or open BrainPQ in the browser inside your mobile wallet.';

@@ -689,24 +689,6 @@
   outline: 2px solid var(--pine);
   outline-offset: 1px;
 }
-.pf-file + .pf-file {
-  margin-top: 18px;
-  border-top: 1px solid var(--pf-rule);
-}
-.pf-file p {
-  margin-bottom: 13px;
-}
-.pf-file input[type='file'] {
-  font-size: 13px;
-  padding: 8px;
-}
-.pf-file input::file-selector-button {
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--pf-tint);
-  padding: 8px;
-  color: var(--ink);
-}
 .pf-watchlist {
   margin: 0 0 18px;
   padding: 0;
