@@ -35,7 +35,8 @@ self.onmessage = async ({ data }) => {
       }
     } else if (type === 'sign') {
       if (!session) throw new Error('Derive the signing keys first.');
-      reply('signed', session.sign(data.digest));
+      const signatures = session.sign(data.digest, (stage) => reply('signing-stage', { stage }));
+      reply('signed', signatures);
     } else {
       throw new Error('Unknown signing request.');
     }

@@ -635,6 +635,98 @@
   gap: 8px;
   margin-top: 17px;
 }
+.pf-busy-button:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+.pf-spinner {
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid #ffffff58;
+  border-top-color: currentColor;
+  border-radius: 50%;
+}
+.pf-signing-progress {
+  flex-basis: 100%;
+}
+.pf-signer-pair,
+.pf-key-step,
+.pf-signed-note {
+  display: flex;
+  align-items: center;
+}
+.pf-signer-pair {
+  width: fit-content;
+  gap: 0;
+  margin: 6px 0;
+}
+.pf-key-step {
+  position: relative;
+  gap: 7px;
+  color: #176449;
+}
+.pf-key-step + .pf-key-step {
+  color: #635984;
+}
+.pf-key-step + .pf-key-step::before {
+  content: '';
+  width: 22px;
+  margin: 0 8px 0 14px;
+  border-top: 1px solid var(--pf-rule);
+}
+.pf-key-mark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  background: #e8f0e5;
+  border: 1px solid #b8cbb9;
+  border-radius: 50%;
+}
+.pf-key-step + .pf-key-step .pf-key-mark {
+  background: #f0edf6;
+  border-color: #d2ccdf;
+}
+.pf-key-step[data-state='Waiting'] .pf-key-mark {
+  background: transparent;
+}
+.pf-key-step strong,
+.pf-key-step small {
+  display: block;
+}
+.pf-key-step strong,
+.pf-signed-note strong {
+  font: 600 14px/1.45 var(--sans);
+}
+.pf-key-step small {
+  color: var(--quiet);
+  font: 12px/1.3 var(--sans);
+}
+.pf-signing-progress p {
+  font-size: 13px;
+}
+.pf-signed-note {
+  gap: 10px;
+  align-items: flex-start;
+  padding-block-start: 14px;
+  border-top: 1px solid var(--pf-rule);
+}
+.pf-signed-note > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--pine);
+}
+.pf-signed-note p {
+  margin: 2px 0 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pf-spinner { animation: pf-spin 1s linear infinite; }
+  .pf-key-step[data-state='Signing'] .pf-key-mark svg {
+    animation: pf-sign-pulse 1.2s ease-in-out infinite alternate;
+  }
+  @keyframes pf-spin { to { transform: rotate(1turn); } }
+  @keyframes pf-sign-pulse { from { opacity: .55; transform: scale(.9); } to { opacity: 1; transform: scale(1.08); } }
+}
 .pf-transfer .pf-send-amount {
   overflow-wrap: anywhere;
   font: 500 clamp(27px, 3vw, 40px)/1.2 var(--sans);

@@ -32,8 +32,11 @@ test('public recovery vector signs raw digest bytes in both pure FIPS schemes', 
   assert.equal(mlKeyHash, '0xb0796ce2b1f52b0b5a799008c893ebca054b3bce8c8ccc2e421809556ccd6899');
   const message = Buffer.from(Array.from({ length: 32 }, (_, index) => index));
   const digest = '0x' + message.toString('hex');
-  assert.throws(() => session.sign('0x01'), /32-byte/);
-  const { slhSignature, mlSignature } = session.sign(digest);
+  const signingStages = [];
+  const onStage = (stage) => signingStages.push(stage);
+  assert.throws(() => session.sign('0x01', onStage), /32-byte/);
+  const { slhSignature, mlSignature } = session.sign(digest, onStage);
+  assert.deepEqual(signingStages, ['slh', 'ml']);
   // SubjectPublicKeyInfo headers for the NIST SLH-DSA-SHA2-128s and ML-DSA-44 OIDs.
   // Node/OpenSSL verifies independently of the browser implementation.
   for (const [header, raw, signature, length] of [

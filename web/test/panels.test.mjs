@@ -66,6 +66,21 @@ test('an unlocked vault shows the selected token amount from review through conf
       deadline: '3600',
     },
   };
+  const render = (state) => panelMarkup({ ...session, ...state });
+  const preparing = render({ draft, pending: 'Preparing transfer…', transferStep: 'prepare' });
+  assert.match(preparing, /data-form="prepare"[\s\S]*?pf-busy-button[^>]*disabled[\s\S]*?Preparing review…/);
+  assert.doesNotMatch(preparing, /class="pf-status"/);
+  for (const [step, slh, ml] of [
+    ['sign', 'Waiting', 'Waiting'],
+    ['slh', 'Signing', 'Waiting'],
+    ['ml', 'Signed', 'Signing'],
+  ]) {
+    const signing = render({ draft, request, pending: 'Signing with both keys…', transferStep: step });
+    assert.match(signing, /pf-busy-button[^>]*disabled[\s\S]*?Signing locally…/);
+    assert.ok(signing.includes('<strong>SLH-DSA</strong><small>' + slh + '</small>'));
+    assert.ok(signing.includes('<strong>ML-DSA</strong><small>' + ml + '</small>'));
+    assert.doesNotMatch(signing, /class="pf-status"|data-action="(?:sign|broadcast)"/);
+  }
   const stages = [
     [{}, /data-action="send"/],
     [{ draft }, /Review transfer/],
@@ -74,9 +89,14 @@ test('an unlocked vault shows the selected token amount from review through conf
     [{ draft, request, signed: request, sendHash: '0x' + '33'.repeat(32), receipt: 'success' }, /Transfer confirmed/],
   ];
   for (const [state, action] of stages) {
-    const html = panelMarkup({ ...session, ...state });
+    const html = render(state);
     assert.match(html, action);
     if (state.request) assert.match(html, /class="pf-send-amount">1 TEST12<\/p>/);
+    if (state.signed && !state.sendHash) {
+      assert.match(html, /Both post-quantum keys[\s\S]*?Any Ethereum wallet[\s\S]*?data-action="broadcast"/);
+    } else {
+      assert.doesNotMatch(html, /class="pf-signed-note"/);
+    }
     assert.doesNotMatch(
       html,
       /data-action="(?:open-files|export-request|export-signed)"|type="file"/,

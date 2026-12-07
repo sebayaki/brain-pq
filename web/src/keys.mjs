@@ -41,16 +41,17 @@ function signingSession(slh, ml) {
   };
   return {
     publicKeys,
-    sign(digest) {
+    sign(digest, onStage) {
       if (!slh || !ml) throw new Error('Derive the signing keys first.');
       if (typeof digest !== 'string' || !/^0x[\da-fA-F]{64}$/.test(digest)) {
         throw new TypeError('Expected a 32-byte withdrawal digest.');
       }
       const message = hexToBytes(digest.slice(2));
-      return {
-        slhSignature: hex(slh_dsa_sha2_128s.sign(message, slh.secretKey)),
-        mlSignature: hex(ml_dsa44.sign(message, ml.secretKey)),
-      };
+      onStage?.('slh');
+      const slhSignature = hex(slh_dsa_sha2_128s.sign(message, slh.secretKey));
+      onStage?.('ml');
+      const mlSignature = hex(ml_dsa44.sign(message, ml.secretKey));
+      return { slhSignature, mlSignature };
     },
     clear() {
       slh?.secretKey.fill(0);

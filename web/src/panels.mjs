@@ -265,6 +265,20 @@ function holdings(s) {
     ${failed ? '' : `<div class="pf-tools">${button('Add token', 'open-asset', { mark: 'add' })}${retry || checking ? '' : button('Refresh', 'refresh', { mark: 'refresh' })}</div>`}</div>${body}</section>`;
 }
 
+function busyButton(label) {
+  return `<button type="button" class="pf-button pf-solid pf-busy-button" disabled><span class="pf-spinner" aria-hidden="true"></span>${escape(label)}</button>`;
+}
+
+function signingProgress(step) {
+  const signingML = step === 'ml';
+  const signer = (name, mark, status) => `<span class="pf-key-step" data-state="${status}">
+    <span class="pf-key-mark">${glyph(status === 'Signed' ? 'check' : mark)}</span>
+    <span><strong>${name}</strong><small>${status}</small></span></span>`;
+  return `<div class="pf-signing-progress" role="status" aria-atomic="true">
+    <span class="pf-signer-pair">${signer('SLH-DSA', 'hashTree', signingML ? 'Signed' : step === 'slh' ? 'Signing' : 'Waiting')}${signer('ML-DSA', 'lattice', signingML ? 'Signing' : 'Waiting')}</span>
+    <p>Using the two post-quantum keys derived from your passphrase.</p></div>`;
+}
+
 function transfer(s) {
   const p = s.signed ?? s.request;
   if (s.mode !== 'owner' || (!s.verified && !s.sendHash) || (!p && !s.draft)) return '';
@@ -292,11 +306,16 @@ function transfer(s) {
         (s.receipt ? '' : button('Check confirmation', 'receipt', { style: 'solid' })) +
         button('Done', 'cancel-transfer');
     } else if (s.signed) {
+      content += `<div class="pf-signed-note">${glyph('check', 18)}<div>
+        <strong>Both post-quantum keys derived from your passphrase have signed this transfer.</strong>
+        <p>Any Ethereum wallet can submit it and pay the network fee.</p></div></div>`;
       controls =
         (s.verified
           ? button('Submit with wallet', 'broadcast', { style: 'solid', mark: 'upRight' })
           : '') +
         button('Discard transfer', 'cancel-transfer');
+    } else if (s.transferStep) {
+      controls = busyButton('Signing locally…') + signingProgress(s.transferStep);
     } else {
       controls =
         button('Sign transfer', 'sign', { style: 'solid', mark: 'key' }) +
@@ -312,12 +331,15 @@ function transfer(s) {
         : asset.kind === 3
           ? 'Quantity'
           : 'Amount';
+    const review = s.transferStep === 'prepare'
+      ? `<span role="status">${busyButton('Preparing review…')}</span>`
+      : submit('Review transfer');
     content = `<form data-form="prepare">${field('Recipient address', 'recipient', recipient, inputAddress)}
       ${asset.kind === 2 ? '' : `<div class="pf-amount-field">
         ${field(label, 'amount', amount, 'inputmode="decimal" placeholder="0" autocomplete="off" maxlength="340"')}
         <button type="button" class="pf-max" data-action="max-amount" title="Use full available balance">Max</button>
       </div>`}
-      <p>Available · ${escape(balance(asset))} ${escape(symbol)}</p><div class="pf-action-row">${submit('Review transfer')}${button('Cancel', 'cancel-transfer')}</div></form>`;
+      <p>Available · ${escape(balance(asset))} ${escape(symbol)}</p><div class="pf-action-row">${review}${button('Cancel', 'cancel-transfer')}</div></form>`;
     controls = '';
   }
   return `<section class="ws-transfer pf-transfer" id="transfer-panel"><h2 tabindex="-1">${escape(title)}</h2>${content}${controls ? `<div class="pf-action-row">${controls}</div>` : ''}</section>`;
@@ -356,7 +378,7 @@ function portfolioDialog(s) {
 export function panelMarkup(s) {
   if (s.mode === 'watch' && !s.verified) return watchLookup(s);
   const inventory = !s.mismatch && (s.verified || s.rows);
-  const feedback = s.error || s.pending || s.message || (!inventory && s.connectionError);
+  const feedback = s.error || (!s.transferStep && s.pending) || s.message || (!inventory && s.connectionError);
   return `<div class="vault-workspace">${identity(s)}
     ${!s.dialog && feedback ? `<div class="pf-status" role="${s.error || s.connectionError ? 'alert' : 'status'}">${escape(feedback)}${s.connectionError && !inventory ? button('Retry', 'retry') : ''}</div>` : ''}
     ${transfer(s)}${inventory ? holdings(s) : ''}${fingerprints(s.mode === 'owner' ? s.keys : s.verified)}

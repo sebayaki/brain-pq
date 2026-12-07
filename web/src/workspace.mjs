@@ -209,6 +209,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
       createHash: '',
       error: '',
       pending: '',
+      transferStep: '',
       message: '',
     };
   }
@@ -234,7 +235,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
     }
     root.removeAttribute('aria-busy');
     if (s.pending) {
-      root.setAttribute('aria-busy', 'true');
+      if (!s.transferStep) root.setAttribute('aria-busy', 'true');
       for (const el of root.querySelectorAll('button, input, select')) {
         el.disabled = el.dataset.action !== 'exit';
       }
@@ -263,13 +264,14 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
     s.dialogError = '';
     draw(`[data-action="open-${opener}"]`);
   }
-  async function task(label, fn, focus = '') {
+  async function task(label, fn, focus = '', transferStep = '') {
     const s = session;
     if (!s || s.pending) return;
     // Closing or switching the active account invalidates outstanding action results.
     const token = ++version;
     const current = () => token === version && s === session;
     s.pending = label;
+    s.transferStep = transferStep;
     s.message = '';
     s.error = s.dialogError = '';
     draw();
@@ -280,6 +282,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
     } finally {
       if (current()) {
         s.pending = '';
+        s.transferStep = '';
         draw(s.error || s.dialogError ? '' : focus);
       }
     }
@@ -724,11 +727,16 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
             const req = authorizeTransferRequest(s.request, keys);
             if (s.mode !== 'owner' || s.mismatch || s.absent || req.vault !== s.address)
               throw new Error('Unlock the keys for this vault.');
-            const signatures = await signDigest(req.digest);
+            const signatures = await signDigest(req.digest, (stage) => {
+              if (!current()) return;
+              s.transferStep = stage;
+              draw();
+            });
             if (!current() || !sameKeys(keys, getKeys())) return;
             s.signed = makeSignedWithdrawal(req.vault, req.withdrawal, { ...keys, ...signatures });
           },
           '.ws-transfer h2',
+          'sign',
         );
       case 'broadcast':
         return task(
@@ -787,6 +795,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
               if (current()) s.request = req;
             },
             '.ws-transfer h2',
+            'prepare',
           );
         }
         case 'asset': {

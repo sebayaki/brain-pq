@@ -198,12 +198,12 @@ output.addEventListener('click', (e) => {
     pass.focus();
   }
 });
-function signDigest(digest) {
+function signDigest(digest, onStage) {
   if (!worker || !keys || signing)
     return Promise.reject(new Error('An unlocked, idle key session is required.'));
   return new Promise((resolve, reject) => {
     const id = ++seq;
-    signing = { id, resolve, reject };
+    signing = { id, resolve, reject, onStage };
     try {
       worker.postMessage({ type: 'sign', id, digest });
     } catch (e) {
@@ -234,6 +234,10 @@ form.addEventListener('submit', (e) => {
     active.onmessage = ({ data }) => {
       if (active !== worker) return;
       if (signing && data.id === signing.id) {
+        if (data.type === 'signing-stage') {
+          signing.onStage?.(data.stage);
+          return;
+        }
         const { resolve, reject } = signing;
         signing = null;
         if (data.type === 'signed')
