@@ -55,7 +55,7 @@ Key recovery works offline. The testnet client reads Sepolia balances through pu
 2. Choose **Sign transfer**. The signing worker uses both recovered keys on this device.
 3. Choose **Submit with wallet** and select the wallet paying gas. Before broadcasting, the client checks both signatures, vault key commitments, current nonce and expiry. If the withdrawal has expired or the nonce has changed, prepare the transfer again.
 
-The strength estimate is a local heuristic. The [derivation profile](derivation.md) specifies normalization, KDF parameters and interoperability vectors.
+A local worker runs zxcvbn with the bundled English and common-password dictionaries. The panel shows estimated classical guesswork and an illustrative duration at one aggregate guess per second. Unsupported scripts and inputs over 128 normalized characters receive qualitative guidance. The quantum example describes an ideal search over uniformly random inputs. The [derivation profile](derivation.md) specifies normalization, KDF parameters and interoperability vectors.
 
 ## Release versions
 
