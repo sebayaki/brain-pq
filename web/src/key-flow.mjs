@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BUSL-1.1
-import { ARGON2ID, ARGON2ID_MIB } from './recovery-profile.mjs';
+import { ARGON2ID } from './recovery-profile.mjs';
 
 export function initKeyFlow(figure) {
   const replay = figure.querySelector('#flow-replay');
@@ -38,7 +38,7 @@ export function initKeyFlow(figure) {
       if (stage === 'argon2id') {
         const completed = Math.floor(fraction * ARGON2ID.t);
         passes.style.transform = 'scaleX(' + completed / ARGON2ID.t + ')';
-        label.textContent = `${ARGON2ID_MIB} MiB · ${completed}/${ARGON2ID.t} passes`;
+        label.textContent = `${completed}/${ARGON2ID.t} passes`;
       } else {
         passes.style.transform = stage === 'scrypt' ? 'scaleX(0)' : 'scaleX(1)';
         label.textContent = settings;

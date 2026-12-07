@@ -30,15 +30,13 @@
       <p class="intro-copy">Recover two post-quantum signing keys for your Ethereum vault with a single passphrase.</p>
       <figure class="diagram" id="key-flow" aria-labelledby="flow-summary">
         <figcaption id="flow-summary">How BrainPQ recovers two keys and authorizes withdrawals</figcaption>
-        <div class="derivation-chain">
-          <div class="flow-input"><strong>Passphrase</strong><small>+ optional email</small></div>
-          <span class="flow-arrow" aria-hidden="true">→</span>
-          <div class="flow-scrypt"><strong>scrypt</strong><small>512 MiB · p=2</small></div>
-          <span class="flow-arrow" aria-hidden="true">→</span>
-          <div class="flow-argon"><strong>Argon2id</strong><small id="flow-pass-label">352 MiB · 8 passes</small>
+        <ol class="derivation-chain" aria-label="Key derivation steps" role="list">
+          <li><strong>Passphrase</strong><small>Optional email salt</small></li>
+          <li class="flow-scrypt"><strong>Memory mixing</strong><small>scrypt<span class="flow-memory">512 MiB</span><span class="flow-count">2 jobs</span></small></li>
+          <li class="flow-argon"><strong>Memory passes</strong><small>Argon2id<span class="flow-memory">352 MiB</span><span class="flow-count" id="flow-pass-label">8 passes</span></small>
             <span class="pass-track" aria-hidden="true"><i id="flow-passes"></i></span>
-          </div>
-        </div>
+          </li>
+        </ol>
         <div class="signature-art">
           <div class="signer signer-hash"><span>SLH-DSA</span><small>Hash-based key</small></div>
           {{DIAGRAM}}
@@ -70,33 +68,41 @@
             <label class="private" title="Include a distinct private email in the estimate"><input type="checkbox" id="private-email" aria-label="Include a private email in the strength estimate"><span class="switch" aria-hidden="true"></span>Private email</label>
           </div></div>
           <p class="input-note" id="email-hint">Use the same email each time you recover this vault.</p>
-          <section class="resistance" id="resistance" aria-labelledby="resistance-title" hidden>
+          <button class="primary continue" type="submit" id="derive">Find my vault <i data-icon="arrow"></i></button>
+          <p class="privacy"><i data-icon="lock"></i>Recovering your keys happens on this device.</p>
+          <section class="resistance" id="resistance" aria-labelledby="resistance-title">
             <header class="resistance-head">
               <h3 id="resistance-title">Passphrase resistance</h3>
               <span class="resistance-gauge" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
             </header>
-            <p class="resistance-verdict" id="resistance-verdict" role="status"></p>
-            <p class="resistance-advice" id="resistance-advice"></p>
-            <div class="resistance-metrics" id="resistance-metrics" hidden>
-              <div><span class="resistance-label">Estimated guesswork</span><strong id="guesswork-value"></strong></div>
-              <div><span class="resistance-label" id="guess-time-label">Illustrative time at 1 guess/s</span><strong id="guess-time"></strong></div>
+            <p class="resistance-verdict" id="resistance-verdict" role="status">Enter a passphrase</p>
+            <div class="resistance-section">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                <rect x="5.5" y="5.5" width="13" height="13" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/>
+                <path d="M9 3v2m6-2v2M9 19v2m6-2v2M3 9h2m-2 6h2m14-6h2m-2 6h2"/>
+              </svg>
+              <div><h4>Classical guessing</h4>
+                <div class="resistance-metrics">
+                  <div><span class="resistance-label">Guesswork</span><strong id="guesswork-value">—</strong></div>
+                  <div><span class="resistance-label">Time at 1 guess/s</span><strong id="guess-time">—</strong></div>
+                </div>
+              </div>
             </div>
-            <p class="email-credit" id="email-credit" hidden></p>
-            <div class="quantum-note">
-              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <div class="resistance-section">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3"/>
                 <rect x="4.5" y="10" width="15" height="11" rx="2.5"/>
                 <path d="m8.8 15.5 2.1 2.1 4.3-4.3"/>
               </svg>
-              <div><h4>Post-quantum withdrawals</h4><p>Two quantum-resistant signatures protect each withdrawal. Guessing your recovery inputs still gives access to both keys.</p></div>
+              <div><h4>Post-quantum signatures</h4><p>SLH-DSA and ML-DSA must both sign. Your recovery inputs unlock both keys.</p></div>
             </div>
             <details class="resistance-details"><summary>How the estimate works</summary>
+              <p id="resistance-advice"></p>
+              <p id="email-credit" hidden></p>
               <p>The English and common-password dictionaries estimate how many guesses might come first. Each bit doubles that count. The time assumes one classical guess per second in total. Actual rates vary, and the display is capped at 128 bits.</p><p id="estimate-email"></p>
               <p>SLH-DSA and ML-DSA must both approve the same withdrawal. In an ideal uniform search, Grover’s algorithm roughly halves the exponent. A randomly generated 80-bit secret would take on the order of 2<sup>40</sup> quantum queries. Each query still has to check a candidate. A real-world quantum completion time is unknown.</p>
             </details>
           </section>
-          <button class="primary continue" type="submit" id="derive">Find my vault <i data-icon="arrow"></i></button>
-          <p class="privacy"><i data-icon="lock"></i>Recovering your keys happens on this device.</p>
         </form>
         <div id="key-output" class="progress-state" hidden>
           <h3 tabindex="-1">Finding your vault</h3>
