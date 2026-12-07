@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { estimateInput } from '../src/strength.mjs';
+import { durationAtOneGuessPerSecond, estimateInput } from '../src/strength.mjs';
 
 test('scores dictionary matches, repeated patterns and mixed random-looking inputs differently', () => {
   const weak = estimateInput('password123');
@@ -40,4 +40,14 @@ test('withholds numbers outside coverage and uses recovery-compatible Unicode no
     assert.equal(result.duration, undefined);
   }
   assert.deepEqual(estimateInput('ｐａｓｓｗｏｒｄ'), estimateInput('password'));
+});
+
+test('reads large guessing times in compact years and rounds across unit boundaries', () => {
+  for (const [years, expected] of [
+    [1, '≈1 year'], [120, '≈120 years'], [999, '≈1K years'],
+    [6.3e6, '≈6.3M years'], [4e9, '≈4B years'], [1e12, '≈1T years'],
+    [5e20, '≈500 quintillion years'], [1e30, '≈1 nonillion years'],
+  ]) {
+    assert.equal(durationAtOneGuessPerSecond(Math.log2(years * 31557600)), expected);
+  }
 });

@@ -18,33 +18,42 @@
 <header class="topbar"><div class="frame top-inner">
   <div class="brand-group"><button class="brand" id="brand-home" aria-label="BrainPQ home"><img src="{{MARK}}" width="43" height="43" alt=""><span>Brain<span class="brand-pq">PQ</span></span></button><span class="site-network"><i data-icon="eth"></i><span data-network></span></span></div>
   <nav class="resources" aria-label="Resources">
-    <button class="resource-link" type="button" data-action="guide" aria-haspopup="dialog"><i data-icon="book"></i>Guide</button>
-    <a class="resource-link" href="https://github.com/sebayaki/brain-pq" target="_blank" rel="noreferrer"><i data-icon="github"></i>GitHub</a>
-    <button class="download" type="button" data-action="download"><i data-icon="download"></i>Offline Client</button>
+    <button class="resource-link" type="button" data-action="guide" aria-label="Guide" aria-haspopup="dialog"><i data-icon="book"></i><span>Guide</span></button>
+    <a class="resource-link" aria-label="GitHub repository" href="https://github.com/sebayaki/brain-pq" target="_blank" rel="noreferrer"><i data-icon="github"></i><span>GitHub</span></a>
+    <button class="download" type="button" data-action="download" aria-label="Download offline client"><i data-icon="download"></i><span>Offline<span class="download-suffix"> Client</span></span></button>
   </nav>
 </div></header>
 <main id="main" class="frame" tabindex="-1">
   <section id="home">
     <div class="intro">
-      <h1>Your post-quantum <br><em>Ethereum vault.</em></h1>
-      <p class="intro-copy">Your passphrase recovers two keys. Your vault releases funds only when both post-quantum signatures approve the withdrawal.</p>
-      <figure class="diagram" id="key-flow">
-        <figcaption>
-          <span>How your vault works</span>
-          <button type="button" id="flow-replay" aria-label="Replay vault diagram"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 6a5.3 5.3 0 1 1 .3 5.2M3 2.5V6h3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Replay</button>
-        </figcaption>
-        {{DIAGRAM}}
+      <h1>One vault.<br><em>Two signatures.</em></h1>
+      <p class="intro-copy">Recover two post-quantum signing keys for your Ethereum vault with a single passphrase.</p>
+      <figure class="diagram" id="key-flow" aria-labelledby="flow-summary">
+        <figcaption id="flow-summary">How BrainPQ recovers two keys and authorizes withdrawals</figcaption>
+        <ol class="derivation-chain" aria-label="Key derivation steps" role="list">
+          <li><strong>Passphrase</strong><small>Entered locally<br>Optional email salt</small></li>
+          <li class="flow-scrypt"><strong>Memory mixing</strong><small>scrypt · 512 MiB<br>2 jobs</small></li>
+          <li class="flow-argon"><strong>Memory passes</strong><small>Argon2id · 352 MiB<br><span id="flow-pass-label">8 passes</span></small>
+            <span class="pass-track" aria-hidden="true"><i id="flow-passes"></i></span>
+          </li>
+        </ol>
+        <div class="signature-art">
+          <div class="signer signer-hash"><span>SLH-DSA</span><small>Hash-based key</small></div>
+          {{DIAGRAM}}
+          <div class="signer signer-lattice"><span>ML-DSA</span><small>Lattice-based key</small></div>
+        </div>
+        <p class="flow-caption">Both signatures authorize a withdrawal.</p>
       </figure>
     </div>
     <section class="entry" aria-labelledby="entry-title">
-      <div class="entry-head"><span class="entry-glyph" aria-hidden="true"><i data-icon="key"></i></span><h2 id="entry-title">Access your vault</h2></div>
+      <div class="entry-head"><h2 id="entry-title">Access your vault</h2></div>
       <div class="tabs" role="tablist" aria-label="Access method">
         <button id="owner-tab" role="tab" aria-controls="owner-panel" aria-selected="true">Use passphrase</button>
         <button id="watch-tab" role="tab" aria-controls="watch-panel" aria-selected="false" tabindex="-1">Watch address</button>
       </div>
       <div id="owner-panel" role="tabpanel" aria-labelledby="owner-tab">
         <form id="key-form" autocomplete="off">
-          <p class="entry-intent">Choose a passphrase for a new vault, or enter your original one to recover it.</p>
+          <p class="entry-intent">Use your passphrase to find or create a vault.</p>
           <div class="field"><label for="passphrase">Passphrase</label><div class="entry-input">
             <input id="passphrase" type="password" placeholder="Enter your passphrase" required autocapitalize="none" spellcheck="false" autocomplete="off">
             <button class="field-action" type="button" id="reveal" aria-label="Show passphrase" aria-pressed="false"><i data-icon="eye"></i></button>
@@ -53,34 +62,42 @@
             <input id="email" aria-describedby="email-hint" type="email" placeholder="you@example.com" spellcheck="false" autocapitalize="none" autocomplete="off">
             <label class="private" title="Include a distinct private email in the estimate"><input type="checkbox" id="private-email" aria-label="Include a private email in the strength estimate"><span class="switch" aria-hidden="true"></span>Private email</label>
           </div></div>
-          <p class="input-note" id="email-hint">Use the same email each time. It stays on this device.</p>
-          <section class="resistance" id="resistance" aria-labelledby="resistance-title" hidden>
+          <p class="input-note" id="email-hint">Use the same email each time you recover this vault.</p>
+          <button class="primary continue" type="submit" id="derive">Find my vault <i data-icon="arrow"></i></button>
+          <p class="privacy"><i data-icon="lock"></i>Recovering your keys happens on this device.</p>
+          <section class="resistance" id="resistance" aria-labelledby="resistance-title">
             <header class="resistance-head">
               <h3 id="resistance-title">Passphrase resistance</h3>
               <span class="resistance-gauge" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
             </header>
-            <p class="resistance-verdict" id="resistance-verdict" role="status"></p>
-            <p class="resistance-advice" id="resistance-advice"></p>
-            <div class="resistance-metrics" id="resistance-metrics" hidden>
-              <div><span class="resistance-label">Estimated guesswork</span><strong id="guesswork-value"></strong></div>
-              <div><span class="resistance-label" id="guess-time-label">Illustrative time at 1 guess/s</span><strong id="guess-time"></strong></div>
+            <p class="resistance-verdict" id="resistance-verdict" role="status">Enter a passphrase</p>
+            <div class="resistance-section">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                <rect x="5.5" y="5.5" width="13" height="13" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/>
+                <path d="M9 3v2m6-2v2M9 19v2m6-2v2M3 9h2m-2 6h2m14-6h2m-2 6h2"/>
+              </svg>
+              <div><h4>Classical guessing</h4>
+                <div class="resistance-metrics">
+                  <div><span class="resistance-label">Guesswork</span><strong id="guesswork-value">—</strong></div>
+                  <div><span class="resistance-label">Time at 1 guess/s</span><strong id="guess-time">—</strong></div>
+                </div>
+              </div>
             </div>
-            <p class="email-credit" id="email-credit" hidden></p>
-            <div class="quantum-note">
-              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <div class="resistance-section">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3"/>
                 <rect x="4.5" y="10" width="15" height="11" rx="2.5"/>
                 <path d="m8.8 15.5 2.1 2.1 4.3-4.3"/>
               </svg>
-              <div><h4>Post-quantum withdrawals</h4><p>Two quantum-resistant signatures protect each withdrawal. Guessing your recovery inputs still gives access to both keys.</p></div>
+              <div><h4>Post-quantum signatures</h4><p>SLH-DSA and ML-DSA must both sign. Your recovery inputs unlock both keys.</p></div>
             </div>
             <details class="resistance-details"><summary>How the estimate works</summary>
+              <p id="resistance-advice"></p>
+              <p id="email-credit" hidden></p>
               <p>The English and common-password dictionaries estimate how many guesses might come first. Each bit doubles that count. The time assumes one classical guess per second in total. Actual rates vary, and the display is capped at 128 bits.</p><p id="estimate-email"></p>
               <p>SLH-DSA and ML-DSA must both approve the same withdrawal. In an ideal uniform search, Grover’s algorithm roughly halves the exponent. A randomly generated 80-bit secret would take on the order of 2<sup>40</sup> quantum queries. Each query still has to check a candidate. A real-world quantum completion time is unknown.</p>
             </details>
           </section>
-          <button class="primary continue" type="submit" id="derive">Find my vault <i data-icon="arrow"></i></button>
-          <p class="privacy"><i data-icon="lock"></i>Keys stay on this device. No transaction is sent.</p>
         </form>
         <div id="key-output" class="progress-state" hidden>
           <h3 tabindex="-1">Finding your vault</h3>
@@ -90,7 +107,7 @@
         </div>
       </div>
       <div id="watch-panel" role="tabpanel" aria-labelledby="watch-tab" hidden>
-        <form id="watch-form"><p class="entry-intent">View balances and collectibles using a public address. Watching gives you read-only access.</p><div class="field"><label for="watch-address">Ethereum address</label><input id="watch-address" aria-describedby="entry-error" placeholder="0x…" required autocomplete="off" spellcheck="false" autocapitalize="none"></div>
+        <form id="watch-form"><p class="entry-intent">View balances and collectibles with a public Ethereum address.</p><div class="field"><label for="watch-address">Ethereum address</label><input id="watch-address" aria-describedby="entry-error" placeholder="0x…" required autocomplete="off" spellcheck="false" autocapitalize="none"></div>
         <button class="primary continue" type="submit">View holdings <i data-icon="arrow"></i></button></form>
         <button id="saved" class="saved-link" type="button" hidden>Open a saved address <i data-icon="arrow"></i></button>
       </div>
@@ -103,7 +120,7 @@
 <dialog id="guide" aria-labelledby="guide-title">
   <div class="dialog-head"><h2 id="guide-title">Vault guide</h2><button id="guide-close" class="icon-btn" aria-label="Close guide"><i data-icon="close"></i></button></div>
   <div class="guide-content">
-    <section><h3>Open or create a vault</h3><p>Enter a strong passphrase and, optionally, a recovery email. Use the same spelling and capitalization each time. BrainPQ derives both keys on your device. Anyone who guesses your inputs can recover them.</p>
+    <section><h3>Open or create a vault</h3><p>Enter a strong passphrase and, optionally, an email salt. Use the same spelling and capitalization each time. BrainPQ derives both keys on your device. Anyone who guesses your inputs can recover them.</p>
     <p>Choose <strong>Find my vault</strong> to see your vault address. Any Ethereum wallet can create the vault. Wait for creation to be confirmed before depositing.</p>
     <p><strong>Offline Client</strong> saves a copy you can use to recover your keys offline. When connected, choose <strong>Check vault</strong> in that copy to look up your vault.</p></section>
     <section><h3>Two signatures for every withdrawal</h3><p>SLH-DSA signs using a hash tree. ML-DSA signs using a lattice. The vault checks both signatures against the same recipient, asset and amount.</p></section>

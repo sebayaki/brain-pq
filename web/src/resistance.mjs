@@ -4,26 +4,25 @@ export function initResistance(form) {
   const byId = (id) => panel.querySelector('#' + id);
   const verdict = byId('resistance-verdict');
   const advice = byId('resistance-advice');
-  const metrics = byId('resistance-metrics');
   const bars = panel.querySelectorAll('.resistance-gauge i');
+  const emptyVerdict = verdict.textContent;
   let worker, workerURL, timer, revision = 0;
 
-  function render(result) {
+  function render(result, busy = false) {
     const level = result?.level ?? 0;
     panel.dataset.tone = level === 0 ? 'neutral' : level <= 2 ? 'low' : level === 3 ? 'middle' : 'high';
     bars.forEach((bar, index) => bar.classList.toggle('on', index < level));
-    const title = result?.verdict ?? '';
+    const title = result?.verdict ?? emptyVerdict;
     if (verdict.textContent !== title) verdict.textContent = title;
     advice.textContent = result?.advice ?? '';
-    metrics.hidden = result?.bits == null;
-    byId('guesswork-value').textContent = metrics.hidden ? '' :
-      result.bits.toFixed(1) + ' bits';
-    byId('guess-time').textContent = result?.duration ?? '';
+    byId('guesswork-value').textContent = result?.bits == null ? '—' : result.bits.toFixed(1) + ' bits';
+    byId('guess-time').textContent = result?.duration ?? '—';
     const credit = byId('email-credit');
     credit.hidden = !(result?.emailBits > 0);
     credit.textContent = credit.hidden ? '' : 'Includes +' + result.emailBits.toFixed(1) + ' bits assuming a private email.';
     byId('estimate-email').textContent = result?.emailNote ?? '';
-    panel.removeAttribute('aria-busy');
+    if (busy) panel.setAttribute('aria-busy', 'true');
+    else panel.removeAttribute('aria-busy');
   }
 
   function stop() {
@@ -41,15 +40,15 @@ export function initResistance(form) {
   function update() {
     clearTimeout(timer);
     const id = ++revision;
-    panel.hidden = !form.elements.passphrase.value;
-    if (panel.hidden) {
+    if (!form.elements.passphrase.value) {
       stop();
       render(null);
       panel.querySelector('details').open = false;
       return;
     }
-    render({ level: 0, verdict: 'Checking your phrase…' });
-    panel.setAttribute('aria-busy', 'true');
+    if (!panel.hasAttribute('aria-busy')) {
+      render({ verdict: 'Checking your phrase…' }, true);
+    }
     timer = setTimeout(() => {
       try {
         if (!worker) {

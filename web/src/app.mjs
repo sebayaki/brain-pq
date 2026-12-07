@@ -161,7 +161,7 @@ function lock() {
 function showProgress(stage, fraction = 0) {
   flow.update(stage, fraction);
   const labels = {
-    scrypt: `scrypt · ${SCRYPT_MIB} MiB · p=${SCRYPT.p}`,
+    scrypt: `scrypt · ${SCRYPT_MIB} MiB · ${SCRYPT.p} independent jobs`,
     argon2id: `Argon2id · ${ARGON2ID_MIB} MiB · ${ARGON2ID.t} passes`,
     slh: 'Deriving hash-based key',
     ml: 'Deriving lattice-based key',

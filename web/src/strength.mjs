@@ -12,14 +12,22 @@ const model = new ZxcvbnFactory({
 const maxBits = 128;
 const printable = /^[\x20-\x7e]+$/;
 const displayNumber = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 2 });
+// The model caps guesswork at 128 bits, which fits within nonillions of years.
+const yearScales = ['', 'K', 'M', 'B', 'T', ' quadrillion', ' quintillion',
+  ' sextillion', ' septillion', ' octillion', ' nonillion'];
 const units = [
   [31557600, 'year'], [86400, 'day'], [3600, 'hour'], [60, 'minute'], [1, 'second'],
 ];
 
-function durationAtOneGuessPerSecond(bits) {
+export function durationAtOneGuessPerSecond(bits) {
   const seconds = 2 ** bits;
   const [divisor, unit] = units.find(([size]) => seconds >= size);
   const value = Math.max(1, Math.round(seconds / divisor));
+  if (unit === 'year' && value >= 100) {
+    const rounded = Number(value.toPrecision(2));
+    const scale = Math.floor(Math.log10(rounded) / 3);
+    return '≈' + displayNumber.format(rounded / 1000 ** scale) + yearScales[scale] + ' years';
+  }
   return '≈' + displayNumber.format(value) + ' ' + unit + (value === 1 ? '' : 's');
 }
 
