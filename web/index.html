@@ -68,14 +68,14 @@
       </figure>
     </div>
     <section class="entry" aria-labelledby="entry-title">
-      <div class="entry-head"><h2 id="entry-title">Access your vault</h2></div>
+      <div class="entry-head"><h2 id="entry-title">Your BrainPQ vault</h2></div>
       <div class="tabs" role="tablist" aria-label="Access method">
         <button id="owner-tab" role="tab" aria-controls="owner-panel" aria-selected="true">Use passphrase</button>
-        <button id="watch-tab" role="tab" aria-controls="watch-panel" aria-selected="false" tabindex="-1">Watch address</button>
+        <button id="watch-tab" role="tab" aria-controls="watch-panel" aria-selected="false" tabindex="-1">Watch vault</button>
       </div>
       <div id="owner-panel" role="tabpanel" aria-labelledby="owner-tab">
         <form id="key-form" autocomplete="off">
-          <p class="entry-intent">Use your passphrase to find or create a vault.</p>
+          <p class="entry-intent" id="owner-intent">Choose a passphrase for a new vault, or enter your original one to open an existing vault.</p>
           <div class="field"><label for="passphrase">Passphrase</label><div class="entry-input">
             <input id="passphrase" type="password" placeholder="Enter your passphrase" required autocapitalize="none" spellcheck="false" autocomplete="off">
             <button class="field-action" type="button" id="reveal" aria-label="Show passphrase" aria-pressed="false"><i data-icon="eye"></i></button>
@@ -84,9 +84,9 @@
             <input id="email" aria-describedby="email-hint" type="email" placeholder="you@example.com" spellcheck="false" autocapitalize="none" autocomplete="off">
             <label class="private" title="Include a distinct private email in the estimate"><input type="checkbox" id="private-email" aria-label="Include a private email in the strength estimate"><span class="switch" aria-hidden="true"></span>Private email</label>
           </div></div>
-          <p class="input-note" id="email-hint">Use the same email each time you recover this vault.</p>
-          <button class="primary continue" type="submit" id="derive">Find my vault <i data-icon="arrow"></i></button>
-          <p class="privacy"><i data-icon="lock"></i>Recovering your keys happens on this device.</p>
+          <p class="input-note" id="email-hint">If you add an email salt, you’ll need the same one to unlock your vault.</p>
+          <button class="primary continue" type="submit" id="derive"><span id="derive-label">Create or find a vault</span> <i data-icon="arrow"></i></button>
+          <p class="privacy"><i data-icon="lock"></i><span>Keys stay on this device. <span id="creation-hint">Confirm creation later in your wallet.</span></span></p>
           <section class="resistance" id="resistance" aria-labelledby="resistance-title">
             <header class="resistance-head">
               <h3 id="resistance-title">Passphrase resistance</h3>
@@ -122,16 +122,16 @@
           </section>
         </form>
         <div id="key-output" class="progress-state" hidden>
-          <h3 tabindex="-1">Finding your vault</h3>
+          <h3 tabindex="-1">Deriving your vault keys</h3>
           <p id="progress-stage" role="status">Preparing your passphrase</p>
           <progress max="100" value="0" aria-label="Key recovery progress"></progress>
           <button type="button" class="secondary" data-lock>Cancel</button>
         </div>
       </div>
       <div id="watch-panel" role="tabpanel" aria-labelledby="watch-tab" hidden>
-        <form id="watch-form"><p class="entry-intent">View balances and collectibles with a public Ethereum address.</p><div class="field"><label for="watch-address">Ethereum address</label><input id="watch-address" aria-describedby="entry-error" placeholder="0x…" required autocomplete="off" spellcheck="false" autocapitalize="none"></div>
-        <button class="primary continue" type="submit">View holdings <i data-icon="arrow"></i></button></form>
-        <button id="saved" class="saved-link" type="button" hidden>Open a saved address <i data-icon="arrow"></i></button>
+        <form id="watch-form"><p class="entry-intent">View a BrainPQ vault’s holdings on <span data-network></span> without a passphrase.</p><div class="field"><label for="watch-address">Vault address</label><input id="watch-address" aria-describedby="entry-error" placeholder="0x…" required autocomplete="off" spellcheck="false" autocapitalize="none"></div>
+        <button class="primary continue" type="submit">Watch vault <i data-icon="arrow"></i></button></form>
+        <button id="saved" class="saved-link" type="button" hidden>Open last saved vault <i data-icon="arrow"></i></button>
       </div>
       <p id="entry-error" role="alert" hidden></p>
     </section>
@@ -143,10 +143,10 @@
   <div class="dialog-head"><h2 id="guide-title">Vault guide</h2><button id="guide-close" class="icon-btn" aria-label="Close guide"><i data-icon="close"></i></button></div>
   <div class="guide-content">
     <section><h3>Open or create a vault</h3><p>Enter a strong passphrase and, optionally, an email salt. Use the same spelling and capitalization each time. BrainPQ derives both keys on your device. Anyone who guesses your inputs can recover them.</p>
-    <p>Choose <strong>Find my vault</strong> to see your vault address. Any Ethereum wallet can create the vault. Wait for creation to be confirmed before depositing.</p>
+    <p>Choose <strong>Create or find a vault</strong> to see its address. If the vault hasn’t been created yet, choose <strong>Create vault</strong> and confirm in the Ethereum wallet paying for setup. Wait for confirmation before depositing.</p>
     <p><strong>Offline Client</strong> saves a copy you can use to recover your keys offline. When connected, choose <strong>Check vault</strong> in that copy to look up your vault.</p></section>
     <section><h3>Two signatures for every withdrawal</h3><p>SLH-DSA signs using a hash tree. ML-DSA signs using a lattice. The vault checks both signatures against the same recipient, asset and amount.</p></section>
-    <section><h3>Watch an address</h3><p>Choose <strong>Watch address</strong> to view a public address and its holdings on <span data-network></span>. While you watch, public network services receive the address to look up its holdings. Your watchlist is saved on this device.</p></section>
+    <section><h3>Watch a vault</h3><p>Choose <strong>Watch vault</strong> and enter a BrainPQ vault address on <span data-network></span>. The app verifies the vault before looking up its holdings through public network services. Verified vaults are saved on this device. To send an asset, unlock the vault with your original passphrase and email salt, if used.</p></section>
     <section><h3>Send an asset</h3><p>Choose <strong>Send</strong> beside a holding and review the recipient and amount. <strong>Sign transfer</strong> signs on this device. Then choose <strong>Submit with wallet</strong> to send the transfer to the network.</p></section>
     <section><h3>Network and fees</h3><p>This build uses <span data-network></span>. BrainPQ charges no deposit or withdrawal fee. The contracts have not been independently audited.</p></section>
     <details><summary>Licenses and notices</summary><pre class="license-notes">{{NOTICES}}</pre></details>

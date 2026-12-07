@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: BUSL-1.1
 import {
+  AbiDecodingDataSizeTooSmallError,
+  BaseError,
+  ContractFunctionZeroDataError,
+  ExecutionRevertedError,
   concat,
   createPublicClient,
   decodeEventLog,
@@ -177,18 +181,54 @@ async function checkedPrediction(client, keys, d) {
   return address;
 }
 
+export class NotBrainPQVaultError extends Error {
+  constructor(undeployed = false) {
+    super(
+      undeployed
+        ? 'There is no deployed vault at this address.'
+        : 'This address does not belong to the official factory.',
+    );
+    this.undeployed = undeployed;
+  }
+}
+
+async function readVaultField(client, address, functionName) {
+  try {
+    return await client.readContract({ address, abi: vaultAbi, functionName });
+  } catch (error) {
+    // A generic RPC internal error can also be wrapped as a contract revert by viem.
+    const invalidGetter =
+      error instanceof BaseError &&
+      error.walk((cause) =>
+        cause instanceof ContractFunctionZeroDataError ||
+        cause instanceof AbiDecodingDataSizeTooSmallError ||
+        cause?.code === ExecutionRevertedError.code ||
+        /^execution reverted\b/i.test(cause?.details ?? ''),
+      );
+    if (invalidGetter) throw new NotBrainPQVaultError();
+    throw error;
+  }
+}
+
 export async function inspectVault(client, input, deployment = OFFICIAL_DEPLOYMENT) {
   const address = checkedAddress(input);
   const d = await verifyFactory(client, deployment);
   const code = await client.getCode({ address });
-  if (!code || code === '0x') throw new Error('This vault has not been created.');
-  const [slhKeyHash, mlKeyHash, nonce] = await Promise.all(
-    ['slhKeyHash', 'mlKeyHash', 'nonce'].map((functionName) =>
-      client.readContract({ address, abi: vaultAbi, functionName }),
+  if (code === undefined || code === '0x') throw new NotBrainPQVaultError(true);
+  if (!code) throw new Error('Could not read the vault bytecode.');
+  const [slhKeyHash, mlKeyHash, nonce, slh, ml] = await Promise.all(
+    ['slhKeyHash', 'mlKeyHash', 'nonce', 'slhVerifier', 'mlVerifier'].map((name) =>
+      readVaultField(client, address, name),
     ),
   );
-  if ((await checkedPrediction(client, { slhKeyHash, mlKeyHash }, d)) !== address) {
-    throw new Error('This address does not belong to the official factory.');
+  if (
+    slhKeyHash === zeroHash ||
+    mlKeyHash === zeroHash ||
+    getAddress(slh) !== getAddress(d.slhVerifier) ||
+    getAddress(ml) !== getAddress(d.mlVerifier) ||
+    (await checkedPrediction(client, { slhKeyHash, mlKeyHash }, d)) !== address
+  ) {
+    throw new NotBrainPQVaultError();
   }
   return { address, slhKeyHash, mlKeyHash, nonce };
 }

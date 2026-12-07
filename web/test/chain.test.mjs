@@ -6,6 +6,8 @@ import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
 import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
 import {
   bytesToHex,
+  createPublicClient,
+  custom,
   hexToBytes,
   encodeEventTopics,
   getAddress,
@@ -16,6 +18,7 @@ import {
 import { NETWORK, CHAIN_HEX } from '../src/network.mjs';
 import {
   CREATION_FEE,
+  NotBrainPQVaultError,
   TREASURY,
   createVault,
   inspectVault,
@@ -150,6 +153,41 @@ function setup(pair = keys, chainId = NETWORK.id) {
   };
   return { d, client, provider, predicted, values, calls };
 }
+
+test('distinguishes undeployed and unrelated addresses from a failed verification', async () => {
+  const { client, d, predicted } = setup();
+  await assert.rejects(
+    inspectVault({ ...client, getCode: ({ address }) => address === predicted ? undefined : '0x6010' }, predicted, d),
+    (err) => err instanceof NotBrainPQVaultError && err.undeployed,
+  );
+  const invalidVault = (err) => err instanceof NotBrainPQVaultError && !err.undeployed;
+  const wrongVerifier = {
+    ...client,
+    readContract: (call) => call.address === predicted && call.functionName === 'slhVerifier'
+      ? d.mlVerifier : client.readContract(call),
+  };
+  await assert.rejects(inspectVault(wrongVerifier, predicted, d), invalidVault);
+  await assert.rejects(inspectVault(client, addr(56), d), invalidVault);
+
+  // Exercise the same ABI decoding and nested RPC errors as a real viem client.
+  function reader(reply, target = predicted) {
+    const rpc = createPublicClient({ transport: custom({ request: reply }, { retryCount: 0 }) });
+    return { ...client, readContract: (call) =>
+      call.address === target ? rpc.readContract(call) : client.readContract(call),
+    };
+  }
+  for (const result of ['0x', '0x1234']) {
+    await assert.rejects(inspectVault(reader(async () => result), predicted, d), invalidVault);
+  }
+  const revert = async () => { throw Object.assign(new Error('execution reverted'), { code: 3 }); };
+  await assert.rejects(inspectVault(reader(revert), predicted, d), invalidVault);
+  const unavailable = async () => {
+    throw Object.assign(new Error('upstream unavailable'), { code: -32603 });
+  };
+  const operationalFailure = (err) => !(err instanceof NotBrainPQVaultError);
+  await assert.rejects(inspectVault(reader(unavailable), predicted, d), operationalFailure);
+  await assert.rejects(inspectVault(reader(revert, d.factory), predicted, d), operationalFailure);
+});
 
 test('checks official factory, provenance, nonce, commitments, simulation and wallet state before submission', async () => {
   const slh = slh_dsa_sha2_128s.keygen();

@@ -98,6 +98,27 @@
   color: var(--quiet);
   font-size: 15px;
 }
+.pf-lookup {
+  max-width: 760px;
+  margin-inline: auto;
+}
+.pf-lookup-result {
+  padding: clamp(20px, 4vw, 32px);
+  border: 1px solid var(--pf-rule);
+  border-radius: 12px;
+  background: var(--pf-surface);
+}
+.pf-lookup-result code {
+  font: 14px/1.6 var(--mono);
+  color: var(--pine);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.pf-lookup-result p {
+  max-width: 58ch;
+  margin: 10px 0 0;
+  color: var(--quiet);
+}
 .pf-account {
   background: #164c3a;
   color: #f7faf0;

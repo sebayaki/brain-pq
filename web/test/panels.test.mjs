@@ -21,6 +21,34 @@ test('watched vaults offer unlock and balance lookup without a transfer column',
   }
 });
 
+test('checks vault identity before displaying any holdings, including cached holdings', () => {
+  const watch = { ...vault, mode: 'watch', verified: null };
+  const checking = panelMarkup({ ...watch, checkingVerification: true });
+  const invalid = panelMarkup({ ...watch, watchInvalid: true });
+  const failed = panelMarkup({ ...watch, connectionError: 'Reconnect and try again.' });
+  for (const html of [checking, invalid, failed]) {
+    assert.ok(html.includes(address));
+    assert.doesNotMatch(html, /ETH balance|Holdings|Public key fingerprints|data-action="(?:open-asset|send|unlock)"/);
+  }
+  assert.match(checking, /Checking vault/);
+  assert.match(invalid, /no deployed BrainPQ vault at this address on Sepolia/);
+  assert.match(invalid, /data-action="edit-watch"/);
+  assert.match(invalid, /data-action="new-vault"/);
+  assert.match(failed, /Reconnect and try again/);
+  assert.match(failed, /data-action="retry"/);
+  assert.doesNotMatch(failed, /Vault not found|data-action="new-vault"/);
+});
+
+test('offers creation only for new vaults and allows mismatched unlock inputs to be retried', () => {
+  const owner = { address, mode: 'owner' };
+  const ready = panelMarkup({ ...owner, absent: true });
+  assert.match(ready, /Create your vault/);
+  assert.match(ready, /data-action="create"/);
+  const mismatch = panelMarkup({ ...owner, mismatch: true });
+  assert.match(mismatch, /data-action="retry-unlock"/);
+  assert.doesNotMatch(mismatch, /data-action="create"|Predicted vault address|Holdings/);
+});
+
 test('an unlocked vault offers send, review, sign and submit in the same session', () => {
   const session = { ...vault, mode: 'owner' };
   const recipient = '0x0000000000000000000000000000000000000022';

@@ -91,31 +91,57 @@ function fingerprints(keys) {
     <dl>${print('SLH-DSA', 'Hash-based', keys.slhKeyHash, 'hashTree')}${print('ML-DSA', 'Lattice-based', keys.mlKeyHash, 'lattice')}</dl></section>`;
 }
 
+function workspaceHeading(title, controls) {
+  return `<header class="pf-heading ws-heading"><h1 tabindex="-1">${escape(title)}</h1><div class="pf-tools">${controls}</div></header>`;
+}
+
+function watchLookup(s) {
+  let title = 'Checking vault…';
+  let detail = `Looking for a BrainPQ vault on ${NETWORK.name}.`;
+  let controls = '';
+  if (!s.checkingVerification && s.watchInvalid) {
+    title = 'Vault not found';
+    detail = `There is no deployed BrainPQ vault at this address on ${NETWORK.name}. Check the address or create a new vault.`;
+    controls = button('Edit address', 'edit-watch', { style: 'solid' }) +
+      button('Create a vault', 'new-vault', { mark: 'add' });
+  } else if (!s.checkingVerification && s.connectionError) {
+    title = 'Unable to check vault';
+    detail = s.connectionError;
+    controls = button('Try again', 'retry', { style: 'solid', mark: 'refresh' }) +
+      button('Edit address', 'edit-watch');
+  }
+
+  return `<div class="vault-workspace pf-lookup">
+    ${workspaceHeading(title, button('Close', 'exit', { mark: 'close' }))}
+    <div class="pf-lookup-result"><code>${escape(s.address)}</code>
+      <p role="status">${escape(detail)}</p>
+      ${controls ? `<div class="pf-action-row">${controls}</div>` : ''}
+    </div></div>`;
+}
+
 function identity(s) {
   const owner = s.mode === 'owner';
-  const inventory = !s.mismatch && (!owner || s.verified || s.rows);
   const title = s.mismatch
-    ? 'Vault mismatch'
+    ? 'These keys belong to a different vault'
     : !s.address
       ? 'Your signing keys'
-      : owner
-        ? s.verified
-          ? 'Your vault'
-          : 'Open your vault'
+      : !owner
+        ? 'Watched vault'
         : s.verified
-          ? 'Watched vault'
-          : 'Watched address';
-  const heading = `<header class="pf-heading ws-heading"><div><h1 tabindex="-1">${title}</h1></div>
-    <div class="pf-tools">${!owner ? button('Watchlist', 'open-watch', { mark: 'bookmarks' }) : ''}${button(owner ? 'Lock & close' : 'Close', 'exit', { mark: owner ? 'lock' : 'close' })}</div></header>`;
-  if (!s.address || s.mismatch)
-    return (
-      heading +
-      `<p class="pf-intro">${
-        s.mismatch
-          ? 'These keys belong to a different vault. Check your passphrase and email salt.'
-          : `Your keys are available on this device. Creating a vault on ${escape(NETWORK.name)} requires a build with a verified factory address.`
-      }</p>`
-    );
+          ? 'Your vault'
+          : s.absent
+            ? 'Create your vault'
+            : 'Find your vault';
+  const heading = workspaceHeading(
+    title,
+    (!owner ? button('Watchlist', 'open-watch', { mark: 'bookmarks' }) : '') +
+      button(owner ? 'Lock & close' : 'Close', 'exit', { mark: owner ? 'lock' : 'close' }),
+  );
+  if (s.mismatch)
+    return heading + `<p class="pf-intro">Enter the original passphrase and email salt you used for the vault you chose.</p>
+      ${button('Try again', 'retry-unlock', { style: 'solid', mark: 'key' })}`;
+  if (!s.address)
+    return heading + `<p class="pf-intro">Your keys are ready on this device. Vault creation requires a verified BrainPQ deployment on ${escape(NETWORK.name)}.</p>`;
   const native = s.rows?.find((a) => a.kind === 0);
   const amount = native?.balance != null ? balance(native) : null;
   const info = s.checkingVerification
@@ -124,11 +150,9 @@ function identity(s) {
       ? owner
         ? 'Verified vault'
         : 'Verified vault · Watch only'
-      : owner
-        ? s.absent
-          ? 'Ready to create'
-          : 'Verification required'
-        : 'Watch only';
+      : s.absent
+        ? 'Ready to create'
+        : 'Verification required';
   const primary =
     owner && !s.verified
       ? s.absent
@@ -137,15 +161,10 @@ function identity(s) {
           ? ''
           : button('Check vault', 'refresh', { style: 'light', mark: 'refresh' })
       : s.verified && !owner
-        ? button('Unlock vault', 'unlock', { style: 'light', mark: 'key' })
+        ? button('Unlock to send', 'unlock', { style: 'light', mark: 'key' })
         : '';
-  const addressLabel =
-    owner && !s.verified
-      ? 'Predicted vault address'
-      : s.verified
-        ? 'Vault address'
-        : 'Public address';
-  const shelf = inventory
+  const addressLabel = s.verified ? 'Vault address' : 'Predicted vault address';
+  const shelf = s.verified || s.rows
     ? `<div class="pf-native"><span>${(native?.stale || s.connectionError) && amount != null ? 'Last checked ETH balance' : 'ETH balance'}</span><p>${amount == null ? (s.loading ? '<i class="pf-loading-ledger" aria-label="Loading balance"></i>' : '<span class="pf-no-amount">Unavailable</span>') : `<strong title="${escape(amount)} ETH" aria-label="${escape(amount)} ETH">${escape(summaryAmount(amount))}</strong><small>ETH</small>`}</p></div>`
     : '';
   const copyLabel = s.copied ? 'Address copied' : 'Copy address';
@@ -166,7 +185,7 @@ function identity(s) {
   const hint = owner && !s.verified && !s.loading && !s.connectionError
     ? '<p class="pf-summary-note">Connect to the network to check whether this vault exists.</p>'
     : '';
-  return `${heading}<section class="pf-account" aria-label="Account summary"><div class="pf-account-info"><span class="pf-mode">${glyph(s.verified ? 'verified' : owner ? 'key' : 'watch', 15)}${info}</span>
+  return `${heading}<section class="pf-account" aria-label="Vault summary"><div class="pf-account-info"><span class="pf-mode">${glyph(s.verified ? 'verified' : owner ? 'key' : 'watch', 15)}${info}</span>
     ${address}${hint}${primary}${creationLink}</div>${shelf}</section>`;
 }
 
@@ -248,19 +267,19 @@ function holdings(s) {
 
 function transfer(s) {
   const p = s.signed ?? s.request;
-  if (s.mode !== 'owner' || (!p && !s.draft)) return '';
+  if (s.mode !== 'owner' || (!s.verified && !s.sendHash) || (!p && !s.draft)) return '';
   let title, content, controls;
   if (p) {
     const w = p.withdrawal;
     title =
       s.receipt === 'reverted'
-        ? 'Transfer reverted'
+        ? 'Transfer failed'
         : s.receipt === 'success'
           ? 'Transfer confirmed'
           : s.sendHash
             ? 'Transfer submitted'
             : s.signed
-              ? 'Signed transfer'
+              ? 'Ready to submit'
               : 'Review transfer';
     const seconds = BigInt(w.deadline);
     const expires =
@@ -277,11 +296,11 @@ function transfer(s) {
         (s.verified
           ? button('Submit with wallet', 'broadcast', { style: 'solid', mark: 'upRight' })
           : '') +
-        button('Close', 'cancel-transfer');
+        button('Discard transfer', 'cancel-transfer');
     } else {
       controls =
         button('Sign transfer', 'sign', { style: 'solid', mark: 'key' }) +
-        button('Edit', 'edit');
+        button('Edit transfer', 'edit');
     }
   } else {
     const { asset, recipient, amount } = s.draft;
@@ -319,23 +338,24 @@ function portfolioDialog(s) {
       .join('')}</div></fieldset>
       ${field('Contract address', 'asset-contract', a.contract, inputAddress)}${a.kind >= 2 ? field('Token ID', 'asset-id', a.id, integer) : ''}<div class="pf-action-row">${submit('Add token')}</div></form>`;
   } else {
-    title = 'Your watchlist';
+    title = 'Saved vaults';
     body = `<ul class="pf-watchlist">${s.watch
       .map(
         (w) =>
           `<li>${
             w.address === s.address
-              ? `<span><strong>Current address</strong><code>${escape(w.address)}</code></span>`
+              ? `<span><strong>Current vault</strong><code>${escape(w.address)}</code></span>`
               : `<button type="button" data-action="switch-watch" data-address="${escape(w.address)}"><code>${escape(w.address)}</code>${glyph('arrow')}</button>`
           }</li>`,
       )
-      .join('')}</ul>${button('Remove current address', 'forget')}`;
+      .join('')}</ul>${button('Remove from watchlist', 'forget')}`;
   }
   return `<dialog data-dialog="${s.dialog}" class="portfolio-dialog" aria-labelledby="portfolio-dialog-title"><header><h2 id="portfolio-dialog-title">${title}</h2><button class="pf-close" aria-label="Close dialog" data-action="close-dialog" type="button">${glyph('close')}</button></header>
     ${body}<p class="pf-dialog-status" role="${s.dialogError ? 'alert' : 'status'}" ${s.dialogError || s.pending ? '' : 'hidden'}>${escape(s.dialogError || s.pending)}</p></dialog>`;
 }
 export function panelMarkup(s) {
-  const inventory = !s.mismatch && (s.mode === 'watch' || s.verified || s.rows);
+  if (s.mode === 'watch' && !s.verified) return watchLookup(s);
+  const inventory = !s.mismatch && (s.verified || s.rows);
   const feedback = s.error || s.pending || s.message || (!inventory && s.connectionError);
   return `<div class="vault-workspace">${identity(s)}
     ${!s.dialog && feedback ? `<div class="pf-status" role="${s.error || s.connectionError ? 'alert' : 'status'}">${escape(feedback)}${s.connectionError && !inventory ? button('Retry', 'retry') : ''}</div>` : ''}

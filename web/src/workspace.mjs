@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 import { formatUnits, keccak256 } from 'viem';
 import {
+  NotBrainPQVaultError,
   OFFICIAL_DEPLOYMENT,
   checkedAddress,
   createVault,
@@ -140,7 +141,7 @@ const sameKeys = (keys, other) =>
   !!keys && !!other && keys.slhKeyHash === other.slhKeyHash && keys.mlKeyHash === other.mlKeyHash;
 const blankAsset = () => ({ kind: 1, contract: '', id: '' });
 
-export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnlock }) {
+export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnlock, onWatchEntry }) {
   const saved = readWatch();
   let session = null,
     version = 0,
@@ -150,7 +151,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     } catch {
-      notify?.('Browser storage is unavailable. Watched addresses will last for this session.');
+      notify?.('Browser storage is unavailable. Your watchlist will last for this session.');
     }
   }
   function remember(address, start = '') {
@@ -163,6 +164,12 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
     saved.active = address;
     persist();
     return record;
+  }
+  function forget(address) {
+    if (!saved.list.some((item) => item.address === address)) return;
+    saved.list = saved.list.filter((item) => item.address !== address);
+    if (saved.active === address) saved.active = saved.list[0]?.address;
+    persist();
   }
   function close() {
     clearTimeout(session?.copyTimer);
@@ -182,6 +189,8 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
       verified: null,
       absent: false,
       mismatch: false,
+      expectedAddress: '',
+      watchInvalid: false,
       rows: null,
       asset: blankAsset(),
       loading: false,
@@ -207,6 +216,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
     const s = session;
     if (!s) return;
     const active = root.contains(document.activeElement) ? document.activeElement : null;
+    if (!focus && active?.matches('.ws-heading h1')) focus = '.ws-heading h1';
     const field = active?.name;
     const button = active?.dataset.action;
     const selection =
@@ -239,7 +249,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
           ? root.querySelector(`[data-action="${CSS.escape(button)}"]`)
           : null;
     if (restore && (!modal || modal.contains(restore))) {
-      restore.focus({ preventScroll: !focus });
+      restore.focus({ preventScroll: !focus || focus === '.ws-heading h1' });
       if (selection && restore.setSelectionRange) restore.setSelectionRange(...selection);
     }
   }
@@ -417,32 +427,13 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
     const current = () => session === s && s.lookup === ctl && !ctl.signal.aborted;
     const client = publicClient();
     s.connectionError = '';
-    const wasVerified = !!s.verified;
+    s.watchInvalid = false;
     s.loading = true;
     s.discovery = 'idle';
     s.absent = false;
     s.checkingVerification = true;
     updateBackground(s);
 
-    const verify = async () => {
-      if (!OFFICIAL_DEPLOYMENT) return;
-      const code = await client.getCode({ address: s.address });
-      if (!current()) return;
-      if (!code || code === '0x') {
-        s.absent = true;
-        s.verified = null;
-        return;
-      }
-      const info = await inspectVault(client, s.address);
-      if (!current()) return;
-      if (s.mode === 'owner' && !sameKeys(getKeys(), info)) {
-        s.verified = null;
-        s.mismatch = true;
-        return;
-      }
-      s.verified = info;
-      s.record = remember(s.address);
-    };
     const load = async () => {
       const result = await readBalances(client, s.address);
       if (!current()) return;
@@ -455,52 +446,60 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
       updateBackground(s);
       await readTokens(s, extras, current);
     };
-    let balanceFailed = false;
-    if (s.mode === 'watch') {
-      const [identity, balances] = await Promise.allSettled([verify(), load()]);
+    try {
+      const info = await inspectVault(client, s.address);
       if (!current()) return;
-      balanceFailed = balances.status === 'rejected';
-      if (identity.status === 'rejected') {
+      if (s.mode === 'owner' && !sameKeys(getKeys(), info)) {
+        s.mismatch = true;
         s.verified = null;
-        if (wasVerified)
-          s.connectionError = `We couldn’t verify this vault on ${NETWORK.name}. Retry to unlock it.`;
+      } else {
+        s.verified = info;
+        s.record = remember(s.address);
       }
-    } else {
-      try {
-        await verify();
-      } catch (err) {
-        if (!current()) return;
-        s.verified = null;
-        const integrity =
-          /differs from the release|does not belong to the official factory|vault addresses differ/i.test(
-            err?.message || '',
-          );
-        s.connectionError = integrity
-          ? 'The contract at this address could not be verified against the release. Check the address before using this vault.'
-          : connectionMessage();
-        balanceFailed = !!s.rows;
-      }
-      if (current() && s.verified) {
-        try {
-          await load();
-        } catch {
-          balanceFailed = true;
-        }
+    } catch (err) {
+      if (!current()) return;
+      s.verified = null;
+      if (err instanceof NotBrainPQVaultError && s.mode === 'watch') {
+        s.watchInvalid = true;
+        forget(s.address);
+      } else if (err instanceof NotBrainPQVaultError && err.undeployed) {
+        s.absent = true;
+      } else if (
+        err instanceof NotBrainPQVaultError ||
+        /differs from the release|vault addresses differ/.test(err.message)
+      ) {
+        s.connectionError =
+          'BrainPQ could not verify the contract against the official deployment. Check the network and try again.';
+      } else {
+        s.connectionError = navigator.onLine === false
+          ? `Reconnect to check this vault on ${NETWORK.name}.`
+          : `We couldn’t verify this vault on ${NETWORK.name}. Check your connection and try again.`;
       }
     }
-    if (!current()) return;
-    if (balanceFailed) {
-      s.connectionError ||= connectionMessage();
+    s.checkingVerification = false;
+    if (!s.verified) {
+      s.loading = false;
+      s.dialog = null;
+      s.record = null;
+      s.rows = null;
+      draw();
+      return;
+    }
+    updateBackground(s);
+    try {
+      await load();
+    } catch {
+      if (!current()) return;
+      s.connectionError = connectionMessage();
       if (s.rows) {
         s.rows = s.rows.map((row) => ({ ...row, stale: row.balance != null }));
         s.connectionError += ' Showing previously checked balances.';
       }
     }
-    s.checkingVerification = false;
+    if (!current()) return;
     s.loading = false;
     updateBackground(s);
-    if (!s.connectionError && (s.mode === 'watch' || s.verified))
-      void discover(s, current, ctl.signal);
+    if (!s.connectionError) void discover(s, current, ctl.signal);
   }
   window.addEventListener('online', () => {
     if (session?.connectionError && !session.pending) void check();
@@ -513,6 +512,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
     if (!keys) throw new Error('Unlock your signing keys first.');
     const predicted = OFFICIAL_DEPLOYMENT ? predictVault(keys) : '';
     start('owner', predicted);
+    session.expectedAddress = expectedAddress;
     session.mismatch = !!(
       expectedAddress &&
       predicted &&
@@ -530,7 +530,6 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
   function openWatch(input) {
     const address = checkedAddress(input.trim());
     start('watch', address);
-    session.record = remember(address);
     void check();
   }
   function openSaved() {
@@ -644,13 +643,14 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
     const s = session,
       name = el.dataset.action;
     if (name === 'exit') {
-      close();
-      onExit();
+      if (s.mode === 'watch') onWatchEntry('');
+      else onExit();
       return;
     }
     if (s.pending) return;
     s.message = s.error = s.dialogError = '';
     if (name === 'open-asset' || name === 'open-watch') {
+      if (!s.verified) return;
       s.dialog = name.slice(5);
       draw();
       return;
@@ -661,20 +661,21 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
         return openWatch(el.dataset.address);
       case 'retry':
         return check();
+      case 'edit-watch':
+        return onWatchEntry(s.address);
+      case 'new-vault':
+        return onUnlock('');
+      case 'retry-unlock':
+        return onUnlock(s.expectedAddress || s.address);
       case 'unlock':
         if (s.verified) onUnlock(s.address);
         break;
       case 'copy':
         return copyAddress(s);
       case 'forget': {
-        saved.list = saved.list.filter((w) => w.address !== s.address);
-        saved.active = saved.list[0]?.address;
-        persist();
+        forget(s.address);
         if (hasSaved()) openSaved();
-        else {
-          close();
-          onExit();
-        }
+        else onWatchEntry('');
         break;
       }
       case 'refresh':
@@ -789,13 +790,14 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
           );
         }
         case 'asset': {
+          if (!s.verified) return;
           const a = s.asset;
           const desc = manualAsset(a.kind, a.contract.trim(), a.kind === 1 ? '0' : a.id);
           return task(
             'Checking token…',
             async (s, current) => {
               const row = await readAsset(publicClient(), s.address, desc);
-              if (!current()) return;
+              if (!current() || !s.verified) return;
               s.record.assets = mergeAssets(s.record.assets, [desc]);
               s.rows = mergeAssets(s.rows || [], [row]);
               s.asset = blankAsset();

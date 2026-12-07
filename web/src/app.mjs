@@ -13,6 +13,8 @@ const form = $('key-form'),
   output = $('key-output'),
   pass = $('passphrase'),
   email = $('email');
+const ownerIntent = $('owner-intent').textContent;
+const deriveLabel = $('derive-label').textContent;
 const flow = initKeyFlow($('key-flow'));
 let workerURL = null,
   worker = null,
@@ -29,8 +31,11 @@ const workspace = initWorkspace({
   onExit: () => goHome(),
   onUnlock(address) {
     goHome();
-    expectedAddress = address;
+    setUnlockTarget(address);
     pass.focus();
+  },
+  onWatchEntry(address) {
+    goHome(true, address);
   },
 });
 const networkLabel = NETWORK.name + (NETWORK.testnet ? ' testnet' : '');
@@ -49,9 +54,17 @@ function entryError(message = '') {
   $('entry-error').hidden = !message;
   if (!message) $('watch-address').removeAttribute('aria-invalid');
 }
+function setUnlockTarget(address) {
+  expectedAddress = address;
+  $('derive-label').textContent = address ? 'Unlock vault' : deriveLabel;
+  $('owner-intent').textContent = address
+    ? `Enter the original passphrase for ${address.slice(0, 6)}…${address.slice(-4)} and the same email salt, if used.`
+    : ownerIntent;
+  $('creation-hint').hidden = !!address;
+}
 function selectMethod(watch) {
   entryError();
-  if (watch) expectedAddress = '';
+  if (watch) setUnlockTarget('');
   for (const [tab, selected] of [
     [$('owner-tab'), !watch],
     [$('watch-tab'), watch],
@@ -90,28 +103,32 @@ function showVault(open) {
   $('workspace-page').querySelector('h1')?.focus({ preventScroll: true });
   window.scrollTo(0, 0);
 }
-function home() {
+function home(watch = false, address = '') {
   workspace.close();
   lock();
-  expectedAddress = '';
-  $('watch-form').reset();
-  selectMethod(false);
+  setUnlockTarget('');
+  $('watch-address').value = address;
+  selectMethod(watch);
   $('workspace-page').hidden = true;
   $('home').hidden = false;
   document.title = 'BrainPQ · Post-quantum vault';
 }
-function goHome() {
-  home();
+function goHome(watch = false, address = '') {
+  home(watch, address);
   if (history.state?.vault) history.back();
-  $('main').focus({ preventScroll: true });
-  window.scrollTo(0, 0);
-}
-$('brand-home').addEventListener('click', goHome);
-window.addEventListener('popstate', () => {
-  if (!$('workspace-page').hidden) {
-    home();
+  if (watch) {
+    $('watch-address').focus();
+  } else {
     $('main').focus({ preventScroll: true });
     window.scrollTo(0, 0);
+  }
+}
+$('brand-home').addEventListener('click', () => goHome());
+window.addEventListener('popstate', () => {
+  if (!$('workspace-page').hidden) {
+    const watch = !$('watch-panel').hidden;
+    home(watch, watch ? $('watch-address').value : '');
+    $(watch ? 'watch-address' : 'passphrase').focus();
   }
   // Browser Forward cannot restore an unlocked key session.
   if (history.state?.vault) history.replaceState(null, '', location.href);
@@ -120,13 +137,14 @@ $('watch-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const field = $('watch-address');
   try {
-    const address = checkedAddress(field.value.trim());
-    showVault(() => workspace.openWatch(address));
-  } catch (error) {
-    entryError(error.message);
+    checkedAddress(field.value.trim());
+  } catch {
+    entryError('Enter a valid vault address starting with 0x.');
     field.setAttribute('aria-invalid', 'true');
     field.focus();
+    return;
   }
+  showVault(() => workspace.openWatch(field.value));
 });
 $('watch-address').addEventListener('input', () => entryError());
 $('saved').addEventListener('click', () => {
@@ -248,7 +266,7 @@ form.addEventListener('submit', (e) => {
     restoreEntry(err.message);
   }
 });
-window.addEventListener('pagehide', home);
+window.addEventListener('pagehide', () => home());
 const guide = $('guide');
 $('guide-close').addEventListener('click', () => guide.close());
 guide.addEventListener('click', (e) => {
