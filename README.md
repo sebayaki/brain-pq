@@ -18,7 +18,7 @@ BrainPQ pairs **SLH-DSA-SHA2-128s** (hash-based) with **ML-DSA-44** (lattice-bas
 
 ### Inside a vault
 
-1. **Recover your keys.** Enter your passphrase and optional email salt. The client recovers both signing keys offline using scrypt followed by 16 passes of Argon2id with 512 MiB of memory.
+1. **Recover your keys.** Enter your passphrase and optional email salt. The client recovers both signing keys offline using scrypt (512 MiB, `p=2`) followed by eight passes of Argon2id (352 MiB).
 2. **Open your vault.** The client derives its address locally. To create it, choose an installed Ethereum wallet to pay **0.01 Sepolia ETH** plus gas. You can also use the browser inside a mobile wallet.
 3. **Choose an asset.** Each vault shows its ETH, tokens and collectibles together. Start a withdrawal from the holding you want to send and review the recipient and amount. The connected client reads the current vault nonce and sets a one-hour expiry.
 4. **Approve the withdrawal.** Choose **Sign transfer** to sign with both keys on this device. Choose **Submit with wallet** and confirm in the Ethereum wallet paying gas. BrainPQ charges no fee on deposits or withdrawals.
@@ -33,7 +33,7 @@ BrainPQ pairs **SLH-DSA-SHA2-128s** (hash-based) with **ML-DSA-44** (lattice-bas
 
 ### Open the client
 
-With Node.js 26.14.0, run `npm ci` followed by `npm run build`. Open `dist/index.html` directly or host it on GitHub Pages. Choose **Offline Client** to save the self-contained HTML file. The footer shows its release version. The [derivation profile](docs/derivation.md) includes a public recovery vector.
+With Node.js 26.14.0, run `npm ci` followed by `npm run build`. Open `dist/index.html` directly or host it on GitHub Pages. Choose **Offline Client** to save the self-contained HTML file. The footer shows its release version. To recover a vault created with a 1.x client, use that release’s offline HTML. The [derivation profile](docs/derivation.md) includes a public recovery vector.
 
 ### License
 

@@ -25,10 +25,11 @@ test('public recovery vector signs raw digest bytes in both pure FIPS schemes', 
     (stage, fraction) => stages.set(stage, fraction),
   );
   assert.deepEqual([...stages.keys()], ['scrypt', 'argon2id', 'slh', 'ml']);
+  assert.equal(stages.get('scrypt'), 1);
   assert.equal(stages.get('argon2id'), 1);
   const { slhKeyHash, mlKeyHash, slhKey, mlKey } = session.publicKeys;
-  assert.equal(slhKeyHash, '0x4df1a6e8151825bc1f8cc067020ca6dd401906c0d10c457587c044145dda9f26');
-  assert.equal(mlKeyHash, '0xcdb7d32147bef69c30c01d6404936b82af9189de62ac82eaac67d119c69a8d8d');
+  assert.equal(slhKeyHash, '0xcef18f67f6ffcef1c33800a4ac73a750fba8080b6a856b0926f3dc7f1c430a26');
+  assert.equal(mlKeyHash, '0xb0796ce2b1f52b0b5a799008c893ebca054b3bce8c8ccc2e421809556ccd6899');
   const message = Buffer.from(Array.from({ length: 32 }, (_, index) => index));
   const digest = '0x' + message.toString('hex');
   assert.throws(() => session.sign('0x01'), /32-byte/);

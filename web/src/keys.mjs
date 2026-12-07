@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BUSL-1.1
+import { ARGON2ID, ARGON2ID_MIB, SCRYPT, SCRYPT_MIB } from './recovery-profile.mjs';
 import { scryptAsync } from '@noble/hashes/scrypt.js';
 import { argon2id } from '@noble/hashes/argon2.js';
 import { hkdf } from '@noble/hashes/hkdf.js';
@@ -9,7 +10,7 @@ import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
 import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
 
 const utf8 = new TextEncoder();
-const hkdfSalt = utf8.encode('BrainPQ/v2/keys');
+const hkdfSalt = utf8.encode('BrainPQ/v3/keys');
 const hex = (bytes) => '0x' + bytesToHex(bytes);
 
 export function normalizedInputs(passphrase, email = '') {
@@ -62,7 +63,7 @@ function signingSession(slh, ml) {
 export async function deriveKeys(passphrase, email = '', progress = () => {}) {
   const inputs = normalizedInputs(passphrase, email);
   const password = utf8.encode(inputs.passphrase);
-  const salt = utf8.encode('BrainPQ/v2/scrypt\0' + inputs.email);
+  const salt = utf8.encode('BrainPQ/v3/scrypt\0' + inputs.email);
   let stretched, root, slh, ml;
   // Report completed work from the KDFs, once per percentage point.
   function report(stage) {
@@ -77,30 +78,18 @@ export async function deriveKeys(passphrase, email = '', progress = () => {}) {
   }
   try {
     stretched = await scryptAsync(password, salt, {
-      N: 2 ** 17,
-      r: 8,
-      p: 1,
+      ...SCRYPT,
       dkLen: 32,
-      maxmem: 129 * 1024 * 1024,
+      maxmem: (SCRYPT_MIB + 1) * 1024 ** 2,
       onProgress: report('scrypt'),
     });
     progress('argon2id', 0);
-    try {
-      root = argon2id(stretched, utf8.encode('BrainPQ/v2/argon2id\0' + inputs.email), {
-        m: 524288,
-        t: 16,
-        p: 1,
-        version: 0x13,
-        dkLen: 32,
-        onProgress: report('argon2id'),
-      });
-    } catch (error) {
-      if (error instanceof RangeError)
-        throw new Error(
-          'This device could not allocate 512 MiB for Argon2id. Close other tabs or use a device with more memory.',
-        );
-      throw error;
-    }
+    root = argon2id(stretched, utf8.encode('BrainPQ/v3/argon2id\0' + inputs.email), {
+      ...ARGON2ID,
+      version: 0x13,
+      dkLen: 32,
+      onProgress: report('argon2id'),
+    });
     progress('slh', 0);
     slh = makeKeyPair(root, slh_dsa_sha2_128s, 'SLH-DSA-SHA2-128s');
     progress('ml', 0);
@@ -109,6 +98,10 @@ export async function deriveKeys(passphrase, email = '', progress = () => {}) {
   } catch (error) {
     slh?.secretKey.fill(0);
     ml?.secretKey.fill(0);
+    if (!root && error instanceof RangeError) {
+      const step = stretched ? `${ARGON2ID_MIB} MiB for Argon2id` : `${SCRYPT_MIB} MiB for scrypt`;
+      throw new Error(`This device could not allocate ${step}. Close other tabs or use a device with more memory.`, { cause: error });
+    }
     throw error;
   } finally {
     root?.fill(0);

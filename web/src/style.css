@@ -219,17 +219,6 @@ main {
   margin: 0;
   text-wrap: pretty;
 }
-.diagram {
-  margin: 30px 0 0;
-  width: min(100%, 480px);
-  border-top: 1px solid var(--line);
-  padding-top: 19px;
-}
-.diagram img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
 .entry {
   background: var(--panel);
   border: 1px solid #cbd2c1;
@@ -675,13 +664,6 @@ dialog p {
     margin-top: 24px;
     padding: 22px;
   }
-  .diagram {
-    order: 5;
-    align-self: center;
-    margin: 23px 0 0;
-    padding-top: 18px;
-    max-width: 420px;
-  }
   .entry-head h2 {
     font-size: 29px;
   }
@@ -723,8 +705,7 @@ dialog p {
 }
 
 @media (forced-colors: active) {
-  .brand img,
-  #signature-diagram {
+  .brand img {
     forced-color-adjust: none;
     background-color: #f7f6f0;
     border-radius: 4px;

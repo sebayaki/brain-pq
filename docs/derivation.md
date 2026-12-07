@@ -11,10 +11,10 @@ Reject strings with unpaired UTF-16 surrogates. Preserve email tags and periods.
 
 ## Procedure
 
-1. Use the normalized passphrase bytes as the scrypt password. Concatenate the ASCII prefix `BrainPQ/v2/scrypt`, one zero byte, and the normalized email bytes for the salt.
-2. Run scrypt with `N = 131072`, `r = 8`, `p = 1` and a 32-byte output. Its principal working array occupies 128 MiB.
-3. Use **all 32 raw scrypt output bytes** as the Argon2id password. Concatenate `BrainPQ/v2/argon2id`, one zero byte and the normalized email bytes for its salt. Use version 19, 524288 KiB of memory, 16 passes, one lane, and a 32-byte output, with empty secret and associated data.
-4. Use the final 32-byte output as the input keying material for HKDF-SHA-256, with the ASCII salt `BrainPQ/v2/keys`. Expand twice with the following exact ASCII info labels.
+1. Use the normalized passphrase bytes as the scrypt password. Concatenate the ASCII prefix `BrainPQ/v3/scrypt`, one zero byte, and the normalized email bytes for the salt.
+2. Run scrypt with `N = 524288`, `r = 8`, `p = 2` and a 32-byte output. The client processes the two ROMix blocks sequentially, reusing one 512 MiB working array.
+3. Use **all 32 raw scrypt output bytes** as the Argon2id password. Concatenate `BrainPQ/v3/argon2id`, one zero byte and the normalized email bytes for its salt. Use version 19, 360448 KiB (352 MiB) of memory, eight passes, one lane, and a 32-byte output, with empty secret and associated data.
+4. Use the final 32-byte output as the input keying material for HKDF-SHA-256, with the ASCII salt `BrainPQ/v3/keys`. Expand twice with the following exact ASCII info labels.
 
 | Info | Output | Use |
 | --- | --- | --- |
@@ -31,10 +31,10 @@ Anyone can reproduce both signing keys from these public test inputs.
 Passphrase       BrainPQ public recovery example
 Email            vector@example.invalid
 
-scrypt output    ee16c499b54c3844b5dd6388a56bc79304cd4c49ff20131f70d774c499081372
-Argon2id output  8a0e86618207fded7a5a549b8135ea0bafc2e8aff85f438333d146fa769a1c28
-SLH commitment   4df1a6e8151825bc1f8cc067020ca6dd401906c0d10c457587c044145dda9f26
-ML commitment    cdb7d32147bef69c30c01d6404936b82af9189de62ac82eaac67d119c69a8d8d
+scrypt output    017d88db6fdcefc26f7588338ec79b3560f9847fde503c649d700b85875ea29a
+Argon2id output  a2164f835a13afaee483c2828672cee1e8eaa2f81d633e697f968b98e76bfdca
+SLH commitment   cef18f67f6ffcef1c33800a4ac73a750fba8080b6a856b0926f3dc7f1c430a26
+ML commitment    b0796ce2b1f52b0b5a799008c893ebca054b3bce8c8ccc2e421809556ccd6899
 ```
 
-The v2 stretching vector was independently reproduced with Node's native scrypt and Argon2id. The recovery test reproduces both public-key commitments and verifies both signatures with OpenSSL. Actual time depends on the device and implementation.
+The v3 stretching vector was independently reproduced with Node's native scrypt and Argon2id. The recovery test reproduces both public-key commitments and verifies both signatures with OpenSSL. Actual time depends on the device and implementation.

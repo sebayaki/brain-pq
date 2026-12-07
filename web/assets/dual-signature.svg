@@ -1,51 +1,98 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 218" role="img" aria-labelledby="title desc">
-  <title id="title">Two signatures authorize one withdrawal</title>
-  <desc id="desc">The hash-based SLH-DSA signature and lattice-based ML-DSA signature feed separate inputs to an AND gate. The vault can release a withdrawal only when both signatures verify.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 252" role="img" aria-labelledby="flow-title flow-desc" class="vault-flow">
+  <title id="flow-title">From passphrase to post-quantum vault</title>
+  <desc id="flow-desc">On your device, scrypt stretches your passphrase and optional email salt using a 512 MiB working array and a parallelization parameter of 2. Argon2id uses 352 MiB for 8 passes. The result derives a hash-based SLH-DSA key and a lattice-based ML-DSA key. To withdraw, both keys must sign the same request and the Ethereum vault must verify both signatures.</desc>
+  <defs>
+    <pattern id="flow-grid" width="11" height="11" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r=".65" fill="#aec8b5" opacity=".24"/>
+    </pattern>
+    <path id="pass-cells" d="M0 3h112" stroke-width="6" stroke-dasharray="11 3"/>
+    <clipPath id="pass-clip" clipPathUnits="userSpaceOnUse">
+      <rect id="flow-passes" width="112" height="6"/>
+    </clipPath>
+    <path id="input-route" d="M129 47h13" pathLength="100"/>
+    <path id="stretch-route" d="M219 47h29" pathLength="100"/>
+    <path id="seed-route" d="M338 77v2q0 7-7 7H42q-8 0-8 8v8" pathLength="100"/>
+    <path id="hash-route" d="M34 102v17q0 7 7 7h19" pathLength="100"/>
+    <path id="lattice-route" d="M34 102v79q0 7 7 7h19" pathLength="100"/>
+    <path id="hash-seal" d="M216 126h10q6 0 11 5l16 18q4 4 11 4h26" pathLength="100"/>
+    <path id="lattice-seal" d="M216 188h10q6 0 11-5l16-18q4-2 11-2h26" pathLength="100"/>
+  </defs>
 
-  <g fill="#20261f" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="15" font-weight="600" text-anchor="middle">
-    <text x="94" y="19">SLH-DSA</text>
-    <text x="366" y="19">ML-DSA</text>
+  <rect width="460" height="252" fill="url(#flow-grid)"/>
+  <g class="flow-nodes">
+    <g class="flow-input">
+      <path d="M19 25a6 6 0 1 1 12 0a6 6 0 0 1-12 0Zm10 4 8 8h5v-4h-3v-3h-5" fill="none" stroke="#cfe7cc" stroke-width="1.6" stroke-linejoin="round"/>
+      <text x="18" y="55" class="flow-name">Passphrase</text>
+      <text x="18" y="72" class="flow-note">+ optional email</text>
+    </g>
+    <path class="flow-arrow" d="M129 47h13m-4-4 4 4-4 4"/>
+    <g class="flow-scrypt">
+      <path d="m157 24 13-5 13 5-13 5Zm0 5 13 5 13-5m-26 5 13 5 13-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+      <text x="155" y="55" class="flow-name">scrypt</text>
+      <text x="155" y="72" class="flow-note">512 MiB · p=2</text>
+    </g>
+    <path class="flow-arrow" d="M219 47h29m-4-4 4 4-4 4"/>
+    <g class="flow-argon">
+      <g transform="translate(268 22)">
+        <use href="#pass-cells" stroke="#587866"/>
+        <use href="#pass-cells" stroke="#d1f691" clip-path="url(#pass-clip)"/>
+      </g>
+      <text x="267" y="55" class="flow-name">Argon2id</text>
+      <text x="267" y="72" class="flow-note" id="flow-pass-label">352 MiB × 8 passes</text>
+    </g>
   </g>
 
-  <!-- Four leaves, two branches and a single hash-tree root. -->
-  <g fill="none" stroke="#15533c" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7">
-    <path d="m53 46 14 24 14-24m26 0 14 24 14-24M67 70l27 27 27-27"/>
+  <g class="flow-wires">
+    <use href="#seed-route" stroke="#849f88"/>
+    <use href="#hash-route" stroke="#91b879"/><use href="#hash-seal" stroke="#91b879"/>
+    <use href="#lattice-route" stroke="#9cabc0"/><use href="#lattice-seal" stroke="#9cabc0"/>
+    <g class="flow-packets" aria-hidden="true">
+      <use class="flow-input-pulse" href="#input-route"/><use class="flow-stretch-pulse" href="#stretch-route"/>
+      <use class="flow-seed-pulse" href="#seed-route"/>
+      <use class="flow-branch-pulse" href="#hash-route"/><use class="flow-branch-pulse" href="#lattice-route"/>
+      <use class="flow-seal-pulse" href="#hash-seal"/><use class="flow-seal-pulse" href="#lattice-seal"/>
+    </g>
   </g>
-  <g fill="#f7f6f0" stroke="#15533c" stroke-width="1.65">
-    <circle cx="53" cy="46" r="4.5"/>
-    <circle cx="81" cy="46" r="4.5"/>
-    <circle cx="107" cy="46" r="4.5"/>
-    <circle cx="135" cy="46" r="4.5"/>
-    <circle cx="67" cy="70" r="4" fill="#bded87"/>
-    <circle cx="121" cy="70" r="4" fill="#bded87"/>
+  <path d="m192 83-4 3 4 3" class="flow-arrow"/>
+  <circle cx="34" cy="102" r="2.8" fill="#dfedd7"/>
+
+  <g class="flow-hash">
+    <g transform="translate(85 126)" fill="#223f30" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m-18-11 7 11 7-11m7 0 7 11 7-11M-11 0 0 12 10 0" fill="none"/>
+      <circle cx="-18" cy="-11" r="2.8"/><circle cx="-4" cy="-11" r="2.8"/><circle cx="3" cy="-11" r="2.8"/><circle cx="17" cy="-11" r="2.8"/>
+      <circle cx="-11" cy="0" r="2.3"/><circle cx="10" cy="0" r="2.3"/><circle cy="12" r="2.9" fill="currentColor"/>
+    </g>
+    <text x="117" y="125" class="flow-name">SLH-DSA</text>
+    <text x="117" y="143" class="flow-note">Hash-tree key</text>
+  </g>
+  <g class="flow-lattice">
+    <g transform="translate(85 188)" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" fill="none">
+      <path d="m0-15 19 15-19 15-19-15Zm-9.5 7.5 19 15m0-15-19 15"/>
+      <g fill="currentColor" stroke="none">
+        <circle cy="-15" r="2.3"/><circle cx="-19" r="2.3"/><circle cx="19" r="2.3"/><circle r="2.7"/><circle cy="15" r="2.3"/>
+      </g>
+    </g>
+    <text x="117" y="187" class="flow-name">ML-DSA</text>
+    <text x="117" y="205" class="flow-note">Lattice key</text>
   </g>
 
-  <!-- Two lattice basis vectors generate the oblique grid. -->
-  <g fill="none" stroke="#15533c" stroke-width="1.45" stroke-linejoin="round">
-    <path d="m366 37 42 30-42 30-42-30z" fill="#edf1e5"/>
-    <path d="m352 47 42 30m-56-20 42 30m0-40-42 30m56-20-42 30"/>
+  <g aria-hidden="true" stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="351" cy="194" rx="48" ry="5" fill="#10261f"/>
+    <path d="m287 130 24-15h67l-22 15z" fill="#70917c" stroke="#bad0ad"/>
+    <path d="m356 130 22-15v60l-22 17z" fill="#365545" stroke="#91ae94"/>
+    <path d="m361 135 12-9v42l-12 9z" fill="none" stroke="#597862"/>
+    <rect x="287" y="130" width="69" height="62" rx="4" fill="#294838" stroke="#d6e4c7" stroke-width="1.6"/>
+    <rect x="293" y="136" width="57" height="50" rx="4" fill="#345b42" stroke="#87a487"/>
+    <g fill="#eac991" stroke="#293e32"><rect x="289" y="143" width="7" height="9" rx="2"/><rect x="289" y="169" width="7" height="9" rx="2"/></g>
+    <g class="flow-dial">
+      <circle cx="323" cy="161" r="16" fill="#1a372a" stroke="#91b18f"/>
+      <circle cx="323" cy="161" r="11.3" fill="none" stroke="#d2dfba" stroke-width="2.8"/>
+      <path d="M323 161v-11m0 11 9.5 5.5m-9.5-5.5-9.5 5.5" stroke="#e7cb91" stroke-width="3"/>
+      <circle cx="323" cy="161" r="3.3" fill="#edf2ca"/>
+    </g>
+    <circle class="flow-indicator" cx="343" cy="142" r="2" fill="#c6ef9b"/>
+    <circle class="flow-indicator" cx="343" cy="148" r="2" fill="#c1d7fa"/>
   </g>
-  <g fill="#15533c">
-    <circle cx="366" cy="37" r="2.6"/><circle cx="380" cy="47" r="2.6"/><circle cx="394" cy="57" r="2.6"/><circle cx="408" cy="67" r="2.6"/>
-    <circle cx="352" cy="47" r="2.6"/><circle cx="366" cy="57" r="2.6"/><circle cx="380" cy="67" r="2.6"/><circle cx="394" cy="77" r="2.6"/>
-    <circle cx="338" cy="57" r="2.6"/><circle cx="352" cy="67" r="2.6"/><circle cx="366" cy="77" r="2.6"/><circle cx="380" cy="87" r="2.6"/>
-    <circle cx="324" cy="67" r="2.6"/><circle cx="338" cy="77" r="2.6"/><circle cx="352" cy="87" r="2.6"/>
-  </g>
-
-  <!-- Both inputs enter the flat edge of a downward-facing AND gate. -->
-  <g fill="none" stroke="#15533c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M94 97v14q0 8 8 8h110q5 0 5 5v10m149-37v14q0 8-8 8H248q-5 0-5 5v10"/>
-    <circle cx="94" cy="97" r="4.3" fill="#15533c"/>
-    <circle cx="366" cy="97" r="4.3" fill="#15533c"/>
-    <path d="M203 134h54v5a27 27 0 0 1-54 0z" fill="#bded87"/>
-    <path d="M230 166v15m-4.5-4.5 4.5 4.5 4.5-4.5"/>
-  </g>
-  <text x="230" y="153" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="700" fill="#20261f">AND</text>
-
-  <g transform="translate(158 190)" fill="none" stroke="#20261f" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-    <rect x="1" y="1" width="17" height="17" rx="3"/>
-    <circle cx="9.5" cy="9.5" r="3.1"/>
-    <path d="M5 18v2m9-2v2m-4.5-12v1.6m-8-3h1.5m-1.5 6h1.5"/>
-  </g>
-  <text x="185" y="204" fill="#20261f" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600">Vault withdrawal</text>
+  <text x="334" y="216" class="flow-name" text-anchor="middle">Both must sign</text>
+  <text x="334" y="234" class="flow-note" text-anchor="middle">to withdraw</text>
 </svg>
