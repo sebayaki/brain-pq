@@ -20,6 +20,8 @@ forge test
 
 The unit suite checks deterministic deployment, the creation fee, withdrawal authorization and transfers. Test-only verifier doubles let the suite exercise vault behavior independently. Separate cryptographic tests use signatures produced outside Solidity.
 
+The verifier tests also accept reference signatures for several independent keys, including ML-DSA-44 signatures at the hint limit and at both ends of the accepted `z` range. From the repository root, `node contracts/scripts/reference-signatures.mjs` derives every key, message and signing randomness from a fixed SHAKE256 stream, checks each signature with noble and OpenSSL, and reproduces the committed fixtures byte for byte.
+
 ## Mainnet fork tests
 
 From `contracts/`, run:
