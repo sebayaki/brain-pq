@@ -20,7 +20,13 @@ const transferTopic = toEventSelector('Transfer(address,address,uint256)');
 const singleTopic = toEventSelector(single);
 const batchTopic = toEventSelector(batch);
 
+// EIP-7708 emits ERC-20-shaped Transfer logs from this address for native ETH.
+const isNativeEmitter = (address) =>
+  address?.toLowerCase() === '0xfffffffffffffffffffffffffffffffffffffffe';
+
 export function manualAsset(kind, contract, tokenId = '0') {
+  if (typeof contract === 'string' && isNativeEmitter(contract))
+    throw new Error('ETH is already included in your balance.');
   if (![1, 2, 3, '1', '2', '3'].includes(kind)) throw new Error('Choose a token standard.');
   if (
     !['string', 'number', 'bigint'].includes(typeof tokenId) ||
@@ -62,7 +68,7 @@ export async function readAsset(client, vault, asset) {
 
 function receivedItems(log, paddedRecipient) {
   const topics = log.topics;
-  if (!topics || log.removed) return [];
+  if (!topics || log.removed || isNativeEmitter(log.address)) return [];
   if (topics[0] === transferTopic && topics[2]?.toLowerCase() === paddedRecipient) {
     if (topics.length === 3 && /^0x[0-9a-f]{64}$/i.test(log.data))
       return [manualAsset(1, log.address)];
@@ -161,7 +167,8 @@ export async function* indexedHoldings(address, signal) {
         if (!kind || (kind === 1) !== (endpoint === 'tokens')) continue;
         const id = kind === 1 ? '0' : item.id;
         if (id == null) throw new Error('The collection index is incomplete.');
-        found.push(manualAsset(kind, token.address_hash ?? token.address, id));
+        const contract = token.address_hash ?? token.address;
+        if (!isNativeEmitter(contract)) found.push(manualAsset(kind, contract, id));
       }
       yield found;
       cursor = page.next_page_params;

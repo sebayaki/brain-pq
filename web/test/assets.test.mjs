@@ -13,6 +13,7 @@ import {
 
 const vault = '0x0000000000000000000000000000000000000011';
 const token = '0x0000000000000000000000000000000000000055';
+const nativeEmitter = '0xfffffffffffffffffffffffffffffffffffffffe';
 const receiver = padHex(vault, { size: 32 });
 const sender = padHex(zeroAddress, { size: 32 });
 const transfer = toEventSelector('Transfer(address,address,uint256)');
@@ -20,6 +21,7 @@ const batch = toEventSelector('TransferBatch(address,address,address,uint256[],u
 
 test('normalizes manual assets and rechecks ownership and metadata from the token contract', async () => {
   assert.throws(() => manualAsset(1, token, '42'), /zero/);
+  assert.throws(() => manualAsset(1, nativeEmitter), /ETH is already included/);
   assert.throws(() => manualAsset(3, token, -1), /ID/);
   assert.throws(() => manualAsset(3, token, 2n ** 256n), /ID/);
   const c = {
@@ -48,6 +50,7 @@ test('normalizes manual assets and rechecks ownership and metadata from the toke
 test('reads ERC20, ERC721 and ERC1155 logs by recipient and paginates finalized blocks', async () => {
   const params = [];
   const logs = [
+    { address: nativeEmitter, topics: [transfer, sender, receiver], data: toHex(1n, { size: 32 }) },
     { address: token, topics: [transfer, sender, receiver], data: toHex(5n, { size: 32 }) },
     { address: token, topics: [transfer, sender, receiver, toHex(7n, { size: 32 })], data: '0x' },
     { address: token, topics: [transfer, sender, sender, toHex(4n, { size: 32 })], data: '0x' },
@@ -130,7 +133,10 @@ test('discovers every index page by address and keeps balances out of untrusted 
   const nft = '0x0000000000000000000000000000000000000066';
   const pages = [
     {
-      items: [{ token: { type: 'ERC-20', address_hash: token }, value: '9000' }],
+      items: [
+        { token: { type: 'ERC-20', address_hash: nativeEmitter }, value: '1' },
+        { token: { type: 'ERC-20', address_hash: token }, value: '9000' },
+      ],
       next_page_params: { items_count: 1 },
     },
     { items: [], next_page_params: null },

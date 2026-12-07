@@ -50,8 +50,13 @@ function readWatch() {
             record[prop] = item[prop];
         }
         if (record.head === null || record.before === null) record.head = record.before = null;
-        for (const a of item.assets ?? [])
-          record.assets = mergeAssets(record.assets, [manualAsset(a.kind, a.contract, a.tokenId)]);
+        for (const a of item.assets ?? []) {
+          try {
+            record.assets = mergeAssets(record.assets, [manualAsset(a.kind, a.contract, a.tokenId)]);
+          } catch {
+            /* Keep the address and its other holdings when a cached token is invalid. */
+          }
+        }
         list.push(record);
       } catch {
         /* Skip unsupported saved entries. */
