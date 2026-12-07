@@ -31,9 +31,31 @@
       <figure class="diagram" id="key-flow" aria-labelledby="flow-summary">
         <figcaption id="flow-summary">How BrainPQ recovers two keys and authorizes withdrawals</figcaption>
         <ol class="derivation-chain" aria-label="Key derivation steps" role="list">
-          <li><strong>Passphrase</strong><small>Entered locally</small></li>
-          <li class="flow-scrypt"><strong>Memory mixing</strong><small>scrypt · 512 MiB</small></li>
-          <li class="flow-argon"><strong>Memory passes</strong><small>Argon2id · 352 MiB</small>
+          <li>
+            <svg class="step-art" viewBox="0 0 68 48" aria-hidden="true" focusable="false">
+              <rect x="6" y="10" width="56" height="28" rx="6" fill="var(--paper)"/>
+              <path class="step-detail" d="M12 16h5m34 16h5"/>
+              <g fill="currentColor" stroke="none"><circle cx="19" cy="24" r="2"/><circle cx="28" cy="24" r="2"/><circle cx="37" cy="24" r="2"/></g>
+              <path d="M47 19v10m-2-10h4m-4 10h4"/>
+            </svg>
+            <strong>Passphrase</strong><small>Entered locally</small>
+          </li>
+          <li class="flow-scrypt">
+            <svg class="step-art" viewBox="0 0 68 48" aria-hidden="true" focusable="false">
+              <path class="step-detail" d="M3 15h8c9 0 13 18 23 18s14-18 23-18h8m-62 18h8c9 0 13-18 23-18s14 18 23 18h8"/>
+              <path d="M3 20h8c9 0 13 18 23 18s14-18 23-18h8m-62 8h8c9 0 13-18 23-18s14 18 23 18h8"/>
+              <path class="step-detail" d="M3 24h8c9 0 13 9 23 9s14-9 23-9h8"/>
+            </svg>
+            <strong>Memory mixing</strong><small>scrypt · 512 MiB</small>
+          </li>
+          <li class="flow-argon">
+            <svg class="step-art" viewBox="0 0 68 48" aria-hidden="true" focusable="false">
+              <path class="step-detail" d="m9 30 25 12 25-12-25-12z"/>
+              <path d="m9 24 25 12 25-12-25-12z" fill="var(--paper)"/>
+              <path d="m9 18 25 12 25-12L34 6z" fill="var(--step-fill)"/>
+              <path class="step-detail" d="m19 13 25 12m-15-17 25 12m-30 5 25-12"/>
+            </svg>
+            <strong>Memory passes</strong><small>Argon2id · 352 MiB</small>
             <span class="pass-track" aria-hidden="true"><i id="flow-passes"></i></span>
           </li>
         </ol>

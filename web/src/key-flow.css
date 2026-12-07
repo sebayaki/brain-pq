@@ -14,14 +14,48 @@
 .derivation-chain {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 0 0 12px;
-  padding: 0;
+  margin: 0 0 18px;
+  padding: 12px 0 16px;
   list-style: none;
+  border-block: 1px solid var(--line);
+  background: radial-gradient(ellipse at 50% 12%, #dbe8d95c, transparent 73%);
 }
-.derivation-chain li { position: relative; }
-.derivation-chain li + li {
-  border-inline-start: 1px solid var(--line);
-  padding-inline-start: clamp(8px, 3cqi, 20px);
+.derivation-chain li {
+  position: relative;
+  min-width: 0;
+  text-align: center;
+  --step-width: clamp(42px, 12cqi, 66px);
+  --step-fill: #e8eee4;
+}
+.step-art {
+  display: block;
+  width: var(--step-width);
+  height: 45px;
+  margin: 0 auto 5px;
+  color: var(--hash-ink);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.step-detail { stroke: #809987; stroke-width: 1.2; }
+.derivation-chain li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 19px;
+  left: calc(50% + var(--step-width) / 2 + 3px);
+  width: calc(100% - var(--step-width) - 6px);
+  height: 7px;
+  background: linear-gradient(#95aa99, #95aa99) left center / 100% 1px no-repeat,
+    linear-gradient(40deg, transparent 42%, #7a9280 45% 60%, transparent 63%) right top / 5px 4px no-repeat,
+    linear-gradient(-40deg, transparent 42%, #7a9280 45% 60%, transparent 63%) right bottom / 5px 4px no-repeat;
+}
+.diagram[data-stage="scrypt"] .flow-scrypt .step-art,
+.diagram[data-stage="argon2id"] .flow-argon .step-art {
+  color: #09462e;
+  stroke-width: 2;
+  --step-fill: #cde6cb;
 }
 .derivation-chain strong {
   display: block;
@@ -37,7 +71,8 @@
 }
 .pass-track {
   position: absolute;
-  inset-inline-start: clamp(8px, 3cqi, 20px); bottom: -5px; width: 44px; height: 2px;
+  inset-inline-start: 50%; bottom: -7px; width: 44px; height: 2px;
+  transform: translateX(-50%);
   opacity: 0;
   background: #cbd4c7;
   mask-image: repeating-linear-gradient(to right, #000 0 4px, transparent 4px 5.5px);
@@ -109,11 +144,12 @@
 }
 @container (max-width: 365px) {
   .derivation-chain strong { font-size: clamp(12px, 3.65cqi, 14px); }
-  .derivation-chain { grid-template-columns: repeat(3, max-content); justify-content: space-between; }
-  .derivation-chain li + li { padding-inline-start: 7px; }
   .signer { gap: 5px; }
   .signer span, .signer small { font-size: 11px; }
   .flow-caption { font-size: 12px; }
+}
+@container (max-width: 285px) {
+  .derivation-chain { grid-template-columns: 0.9fr 1fr 1.1fr; }
 }
 @media (forced-colors: active) {
   .signature-field { forced-color-adjust: none; --paper: white; background: white; }
