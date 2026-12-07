@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: BUSL-1.1
+import { build } from 'esbuild';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const web = join(root, 'web');
+const dist = join(root, 'dist');
+async function bundle(entry) {
+  const result = await build({
+    entryPoints: [join(web, 'src', entry)],
+    absWorkingDir: root,
+    platform: 'browser',
+    bundle: true,
+    treeShaking: true,
+    write: false,
+    format: 'iife',
+    target: 'es2022',
+    minify: true,
+    legalComments: 'none',
+    metafile: true,
+  });
+  return { code: result.outputFiles[0].text, inputs: Object.keys(result.metafile.inputs) };
+}
+const [client, worker, template, css, jpg, mark] = await Promise.all([
+  bundle('app.mjs'),
+  bundle('key-worker.mjs'),
+  readFile(join(web, 'index.html'), 'utf8'),
+  readFile(join(web, 'src/style.css'), 'utf8'),
+  readFile(join(web, 'assets/vault-core.jpg')),
+  readFile(join(web, 'assets/mark.svg')),
+]);
+// Collect the license for each package with actual bundled modules, including nested versions.
+const packages = new Set();
+for (const input of [...client.inputs, ...worker.inputs]) {
+  const m = input.match(/^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//);
+  if (m) packages.add(m[1]);
+}
+const notices = [
+  await readFile(join(root, 'LICENSE'), 'utf8'),
+  await readFile(join(root, 'LICENSE-MIT'), 'utf8'),
+];
+for (const path of [...packages].sort()) {
+  const directory = join(root, path);
+  const { name, version } = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'));
+  const files = (await readdir(directory))
+    .filter((n) => /^(?:licen[cs]e|copying|notice)(?:$|[.-])/i.test(n))
+    .sort();
+  if (!files.length) throw new Error('License text missing for ' + name + ' ' + version);
+  for (const file of files)
+    notices.push(name + ' ' + version + '\n' + (await readFile(join(directory, file), 'utf8')));
+}
+const escapeScript = (code) => code.replace(/<\/script/gi, '<\\/script');
+const parts = {
+  TEMPLATE: Buffer.from(template).toString('base64'),
+  MARK: 'data:image/svg+xml;base64,' + mark.toString('base64'),
+  CORE: 'data:image/jpeg;base64,' + jpg.toString('base64'),
+  STYLES: css,
+  APP: escapeScript(client.code),
+  WORKER: escapeScript(worker.code),
+  NOTICES: notices
+    .join('\n\n')
+    .replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]),
+};
+const html = template.replace(/\{\{([A-Z]+)\}\}/g, (_, name) => {
+  if (!(name in parts)) throw new Error('Unknown HTML slot ' + name);
+  return parts[name];
+});
+await mkdir(dist, { recursive: true });
+await writeFile(join(dist, 'index.html'), html);
+await writeFile(
+  join(dist, 'SHA256SUMS.txt'),
+  createHash('sha256').update(html).digest('hex') + '  index.html\n',
+);
+console.log(
+  relative(root, join(dist, 'index.html')) +
+    ' · ' +
+    Buffer.byteLength(html).toLocaleString('en-US') +
+    ' bytes',
+);

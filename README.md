@@ -14,11 +14,11 @@
 
 BrainPQ pairs **SLH-DSA-SHA2-128s** (hash-based) with **ML-DSA-44** (lattice-based). Each vault accepts a withdrawal only after both registered keys sign the same instruction. Someone else can submit the transaction and pay for gas.
 
-**Status:** The factory, vault and signature verifiers are research implementations. They have no independent security audit or official mainnet deployment. The browser code currently reads balances. Offline key derivation and the signing interface are planned.
+**Status:** The factory, vault and signature verifiers are research implementations. They have no independent security audit or official mainnet deployment. The self-contained browser client supports offline key derivation and withdrawal signing today. Mainnet creation and broadcasting require the official factory release.
 
 ### How it works
 
-1. **Derive two keys offline.** The planned client will derive separate signing keys from a passphrase and optional email salt. Anyone who guesses both inputs can recover both keys.
+1. **Derive two keys offline.** The client derives separate signing keys from a passphrase and optional email salt. Anyone who guesses both inputs can recover both keys.
 2. **Create a vault.** Preview the deterministic address, then deploy through the official factory. Creation costs **0.01 ETH** plus network gas. The same public keys and factory produce the same address for any gas payer.
 3. **Receive assets.** Send ETH, ERC-20 tokens, ERC-721 collectibles or ERC-1155 assets to the deployed vault. Each withdrawal specifies exactly which asset, how much, and who receives it.
 4. **Sign and withdraw.** Both signatures cover the chain, vault, asset, recipient, nonce and expiry. BrainPQ charges no fee on deposits or withdrawals.
@@ -28,10 +28,14 @@ BrainPQ pairs **SLH-DSA-SHA2-128s** (hash-based) with **ML-DSA-44** (lattice-bas
 | Directory | Contents |
 | --- | --- |
 | [`contracts/`](contracts) | Solidity factory, vault, signature verifiers, unit tests and Ethereum mainnet fork tests |
-| [`web/`](web) | Dependency-free browser module for ETH, USDC, USDT and DAI balances |
+| [`web/`](web) | Vault console, offline signer, asset explorer and single-file HTML build |
 | [`docs/`](docs) | Protocol details, tool versions and reproducible test commands |
 
-The planned client will run on GitHub Pages at `brainpq.sebayaki.com` and as a downloadable HTML file. Its offline mode will handle key derivation and signing. Looking up balances or sending transactions requires an Ethereum connection.
+### Run the console
+
+With Node.js 26.14.0, run `npm ci` followed by `npm run build`. Open `dist/index.html` directly in a browser. The same file can be hosted on GitHub Pages or saved from the console under **Offline client**. Keys are derived and used locally. Looking up balances or sending a transaction requires an Ethereum connection.
+
+The console can export a signed withdrawal for relay by another device. Review the vault, recipient, asset, amount, nonce and expiry before signing. The [derivation profile](docs/derivation.md) includes a public recovery vector.
 
 ### License
 

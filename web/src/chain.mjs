@@ -1,0 +1,366 @@
+// SPDX-License-Identifier: BUSL-1.1
+import {
+  concat,
+  createPublicClient,
+  decodeEventLog,
+  encodeAbiParameters,
+  encodeFunctionData,
+  fallback,
+  getAddress,
+  getCreate2Address,
+  hashTypedData,
+  hexToBytes,
+  http,
+  isAddress,
+  keccak256,
+  parseAbi,
+  toHex,
+  zeroAddress,
+  zeroHash,
+} from 'viem';
+import { mainnet } from 'viem/chains';
+import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
+import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
+
+// Only a reviewed release can set this manifest. Never populate it from storage, URLs or imported packages.
+export const OFFICIAL_DEPLOYMENT = null;
+export const CREATION_FEE = 10_000_000_000_000_000n;
+export const TREASURY = '0x504326f3Dc9b4dE9191D34144b5280Cf4Eb8EC97';
+const GAS_CAP = 16_777_216n;
+const PACKAGE_FORMAT = 'brainpq-withdrawal-v1';
+const fields = [
+  { name: 'kind', type: 'uint8' },
+  { name: 'token', type: 'address' },
+  { name: 'recipient', type: 'address' },
+  ...['amount', 'tokenId', 'nonce', 'deadline'].map((name) => ({ name, type: 'uint256' })),
+];
+const factoryAbi = parseAbi([
+  'function CREATION_FEE() view returns (uint256)',
+  'function TREASURY() view returns (address)',
+  'function slhVerifier() view returns (address)',
+  'function mlVerifier() view returns (address)',
+  'function predictVault(bytes32,bytes32) view returns (address)',
+  'function createVault(bytes32,bytes32) payable returns (address)',
+  'event VaultCreated(address indexed vault,bytes32 indexed slhKeyHash,bytes32 indexed mlKeyHash)',
+]);
+const vaultAbi = parseAbi([
+  'struct Withdrawal { uint8 kind; address token; address recipient; uint256 amount; uint256 tokenId; uint256 nonce; uint256 deadline; }',
+  'function withdrawalDigest(Withdrawal w) view returns (bytes32)',
+  'function withdraw(Withdrawal w,bytes slhKey,bytes slhSignature,bytes mlKey,bytes mlSignature)',
+  'function nonce() view returns (uint256)',
+  'function slhKeyHash() view returns (bytes32)',
+  'function mlKeyHash() view returns (bytes32)',
+  'function slhVerifier() view returns (address)',
+  'function mlVerifier() view returns (address)',
+]);
+const UINT_MAX = 2n ** 256n - 1n;
+
+let reader;
+export function publicClient() {
+  reader ??= createPublicClient({
+    chain: mainnet,
+    cacheTime: 0,
+    transport: fallback(
+      [
+        'https://ethereum-rpc.publicnode.com',
+        'https://eth.drpc.org',
+        'https://ethereum.public.blockpi.network/v1/rpc/public',
+      ].map((url) => http(url, { timeout: 8000, retryCount: 0 })),
+      { retryCount: 0 },
+    ),
+  });
+  return reader;
+}
+
+export function checkedAddress(value, allowZero = false) {
+  if (
+    typeof value !== 'string' ||
+    !isAddress(value) ||
+    (!allowZero && value.toLowerCase() === zeroAddress)
+  ) {
+    throw new Error('Enter a valid Ethereum address.');
+  }
+  return getAddress(value);
+}
+
+function uint(value) {
+  if (typeof value === 'number' && !Number.isSafeInteger(value))
+    throw new Error('Enter an exact whole number.');
+  if (
+    !['string', 'bigint', 'number'].includes(typeof value) ||
+    !/^(0|[1-9]\d{0,77})$/.test(String(value)) ||
+    BigInt(value) > UINT_MAX
+  ) {
+    throw new Error('Enter a non-negative integer in base units.');
+  }
+  return String(value);
+}
+
+function hex(value, bytes, label) {
+  if (
+    typeof value !== 'string' ||
+    value.length !== 2 + 2 * bytes ||
+    !/^0x[0-9a-f]+$/i.test(value)
+  ) {
+    throw new Error('Invalid ' + label + '.');
+  }
+  return value.toLowerCase();
+}
+
+function commitments(keys) {
+  const pair = [hex(keys.slhKeyHash, 32, 'SLH key hash'), hex(keys.mlKeyHash, 32, 'ML key hash')];
+  if (pair.includes(zeroHash)) throw new Error('Empty key commitment.');
+  return pair;
+}
+
+function official(deployment) {
+  if (!deployment || deployment.chainId !== 1)
+    throw new Error('The official mainnet factory has not been released.');
+  return deployment;
+}
+
+export function predictVault(keys, deployment = OFFICIAL_DEPLOYMENT) {
+  const d = official(deployment);
+  const args = encodeAbiParameters(
+    [{ type: 'address' }, { type: 'address' }, { type: 'bytes32' }, { type: 'bytes32' }],
+    [d.slhVerifier, d.mlVerifier, ...commitments(keys)],
+  );
+  return getCreate2Address({
+    from: d.factory,
+    salt: zeroHash,
+    bytecode: concat([d.vaultCreationCode, args]),
+  });
+}
+
+async function verifyFactory(client, deployment) {
+  const d = official(deployment);
+  if ((await client.getChainId()) !== 1) throw new Error('Connect to Ethereum mainnet.');
+  const locations = [
+    [d.factory, d.factoryCodeHash],
+    [d.slhVerifier, d.slhCodeHash],
+    [d.mlVerifier, d.mlCodeHash],
+  ];
+  await Promise.all(
+    locations.map(async ([address, expected]) => {
+      const code = await client.getCode({ address });
+      if (!code || code === '0x' || keccak256(code) !== expected)
+        throw new Error('Deployment bytecode differs from the release.');
+    }),
+  );
+  const [fee, treasury, slh, ml] = await Promise.all(
+    ['CREATION_FEE', 'TREASURY', 'slhVerifier', 'mlVerifier'].map((functionName) =>
+      client.readContract({ address: d.factory, abi: factoryAbi, functionName }),
+    ),
+  );
+  if (
+    fee !== CREATION_FEE ||
+    getAddress(treasury) !== TREASURY ||
+    getAddress(slh) !== getAddress(d.slhVerifier) ||
+    getAddress(ml) !== getAddress(d.mlVerifier) ||
+    getAddress(slh) === getAddress(ml)
+  ) {
+    throw new Error('Factory configuration differs from the release.');
+  }
+  return d;
+}
+
+async function checkedPrediction(client, keys, d) {
+  const address = predictVault(keys, d);
+  const onchain = await client.readContract({
+    address: d.factory,
+    abi: factoryAbi,
+    functionName: 'predictVault',
+    args: commitments(keys),
+  });
+  if (getAddress(onchain) !== address) throw new Error('Local and onchain vault addresses differ.');
+  return address;
+}
+
+export async function inspectVault(client, input, deployment = OFFICIAL_DEPLOYMENT) {
+  const address = checkedAddress(input);
+  const d = await verifyFactory(client, deployment);
+  const code = await client.getCode({ address });
+  if (!code || code === '0x') throw new Error('This vault has not been created.');
+  const [slhKeyHash, mlKeyHash, nonce] = await Promise.all(
+    ['slhKeyHash', 'mlKeyHash', 'nonce'].map((functionName) =>
+      client.readContract({ address, abi: vaultAbi, functionName }),
+    ),
+  );
+  if ((await checkedPrediction(client, { slhKeyHash, mlKeyHash }, d)) !== address) {
+    throw new Error('This address does not belong to the official factory.');
+  }
+  return { address, slhKeyHash, mlKeyHash, nonce };
+}
+
+async function gasPayer(provider) {
+  if (!provider?.request) throw new Error('Connect an Ethereum wallet to pay network gas.');
+  const [account] = await provider.request({ method: 'eth_requestAccounts' });
+  if (!account) throw new Error('No gas-paying account selected.');
+  if ((await provider.request({ method: 'eth_chainId' })) !== '0x1')
+    throw new Error('Switch your wallet to Ethereum mainnet.');
+  return checkedAddress(account);
+}
+
+async function send(client, provider, from, to, data, value) {
+  const tx = { account: from, to, data, value };
+  await client.call(tx);
+  const estimate = await client.estimateGas(tx);
+  if (estimate > GAS_CAP) throw new Error('This transaction exceeds the Ethereum gas limit.');
+  const padded = (estimate * 11n) / 10n;
+  const [accounts, chainId] = await Promise.all([
+    provider.request({ method: 'eth_accounts' }),
+    provider.request({ method: 'eth_chainId' }),
+  ]);
+  if (chainId !== '0x1' || !accounts.length || checkedAddress(accounts[0]) !== from) {
+    throw new Error('The wallet account or network changed. Review the transaction again.');
+  }
+  return hex(
+    await provider.request({
+      method: 'eth_sendTransaction',
+      params: [
+        {
+          chainId: '0x1',
+          from,
+          to,
+          data,
+          value: toHex(value),
+          gas: toHex(padded > GAS_CAP ? GAS_CAP : padded),
+        },
+      ],
+    }),
+    32,
+    'transaction hash',
+  );
+}
+
+export async function createVault(client, provider, keys, deployment = OFFICIAL_DEPLOYMENT) {
+  const d = await verifyFactory(client, deployment);
+  const args = commitments(keys);
+  const address = await checkedPrediction(client, keys, d);
+  const code = await client.getCode({ address });
+  if (code && code !== '0x') throw new Error('This vault already exists. Open it instead.');
+  const payer = await gasPayer(provider);
+  const data = encodeFunctionData({ abi: factoryAbi, functionName: 'createVault', args });
+  const hash = await send(client, provider, payer, d.factory, data, CREATION_FEE);
+  const receipt = await client.waitForTransactionReceipt({ hash });
+  const created = receipt.logs.some((log) => {
+    if (getAddress(log.address) !== getAddress(d.factory)) return false;
+    try {
+      const event = decodeEventLog({
+        abi: factoryAbi,
+        eventName: 'VaultCreated',
+        topics: log.topics,
+        data: log.data,
+      });
+      return (
+        getAddress(event.args.vault) === address &&
+        event.args.slhKeyHash === args[0] &&
+        event.args.mlKeyHash === args[1]
+      );
+    } catch {
+      return false;
+    }
+  });
+  if (receipt.status !== 'success' || !created)
+    throw new Error('The confirmed transaction did not create the expected vault.');
+  return { address, hash: receipt.transactionHash, blockNumber: receipt.blockNumber };
+}
+
+export function normalizeWithdrawal(input) {
+  if (!input || ![0, 1, 2, 3, '0', '1', '2', '3'].includes(input.kind))
+    throw new Error('Choose a supported asset type.');
+  const { kind, token, recipient, amount, tokenId, nonce, deadline } = input;
+  const w = {
+    kind: Number(kind),
+    token: checkedAddress(token, true),
+    recipient: checkedAddress(recipient),
+    amount: uint(amount),
+    tokenId: uint(tokenId),
+    nonce: uint(nonce),
+    deadline: uint(deadline),
+  };
+  if (
+    w.amount === '0' ||
+    w.deadline === '0' ||
+    (w.kind === 0) !== (w.token === zeroAddress) ||
+    (w.kind < 2 && w.tokenId !== '0') ||
+    (w.kind === 2 && w.amount !== '1')
+  )
+    throw new Error('Invalid fields for this asset type.');
+  return w;
+}
+
+export function withdrawalDigest(vault, withdrawal) {
+  return hashTypedData({
+    domain: {
+      name: 'BrainPQVault',
+      version: '1',
+      chainId: 1,
+      verifyingContract: checkedAddress(vault),
+    },
+    types: { Withdrawal: fields },
+    primaryType: 'Withdrawal',
+    message: normalizeWithdrawal(withdrawal),
+  });
+}
+
+export function makeSignedPackage(vault, withdrawal, proofs) {
+  const w = normalizeWithdrawal(withdrawal);
+  const address = checkedAddress(vault);
+  return {
+    format: PACKAGE_FORMAT,
+    chainId: 1,
+    vault: address,
+    withdrawal: w,
+    digest: withdrawalDigest(address, w),
+    slhKey: hex(proofs.slhKey, 32, 'SLH public key'),
+    mlKey: hex(proofs.mlKey, 1312, 'ML public key'),
+    slhSignature: hex(proofs.slhSignature, 7856, 'SLH signature'),
+    mlSignature: hex(proofs.mlSignature, 2420, 'ML signature'),
+  };
+}
+
+export function parseSignedPackage(input) {
+  if (typeof input === 'string' && input.length > 48_000)
+    throw new Error('The authorization file is too large.');
+  const p = typeof input === 'string' ? JSON.parse(input) : input;
+  if (!p || p.format !== PACKAGE_FORMAT || p.chainId !== 1)
+    throw new Error('Select a BrainPQ mainnet withdrawal authorization.');
+  const pkg = makeSignedPackage(p.vault, p.withdrawal, p);
+  if (pkg.digest !== p.digest)
+    throw new Error('The withdrawal fields do not match the signed digest.');
+  const message = hexToBytes(pkg.digest);
+  if (
+    !slh_dsa_sha2_128s.verify(hexToBytes(pkg.slhSignature), message, hexToBytes(pkg.slhKey)) ||
+    !ml_dsa44.verify(hexToBytes(pkg.mlSignature), message, hexToBytes(pkg.mlKey))
+  ) {
+    throw new Error('The authorization signatures are invalid.');
+  }
+  return pkg;
+}
+
+export async function submitWithdrawal(client, provider, input, deployment = OFFICIAL_DEPLOYMENT) {
+  const p = parseSignedPackage(input);
+  const v = await inspectVault(client, p.vault, deployment);
+  if (v.slhKeyHash !== keccak256(p.slhKey) || v.mlKeyHash !== keccak256(p.mlKey))
+    throw new Error('The signatures belong to a different vault.');
+  if (v.nonce !== BigInt(p.withdrawal.nonce))
+    throw new Error('The vault nonce changed. Prepare a fresh withdrawal.');
+  const onchain = await client.readContract({
+    address: p.vault,
+    abi: vaultAbi,
+    functionName: 'withdrawalDigest',
+    args: [p.withdrawal],
+  });
+  if (onchain !== p.digest)
+    throw new Error('The contract and client disagree on the withdrawal digest.');
+  if ((await client.getBlock()).timestamp > BigInt(p.withdrawal.deadline))
+    throw new Error('The authorization has expired.');
+  const payer = await gasPayer(provider);
+  const data = encodeFunctionData({
+    abi: vaultAbi,
+    functionName: 'withdraw',
+    args: [p.withdrawal, p.slhKey, p.slhSignature, p.mlKey, p.mlSignature],
+  });
+  return send(client, provider, payer, p.vault, data, 0n);
+}

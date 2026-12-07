@@ -31,6 +31,10 @@ The SLH public key and signature occupy 32 and 7,856 bytes. The ML public key an
 
 ## Client and recovery
 
-The planned client will stretch the passphrase and optional email salt locally. Both keys ultimately depend on the same inputs. The guesswork estimate will count an email only when the user explicitly marks it private. Losing either required input can prevent recovery. The derivation format still needs published test vectors before anyone relies on it.
+The client uses the [v1 key derivation profile](derivation.md). An in-memory Web Worker stretches the inputs with scrypt and derives both signing keys with distinct HKDF labels. Editing a watchlist or connecting a gas-paying wallet does not disclose the passphrase to RPC providers. Locking the keys terminates the worker.
 
-The balance reader queries ETH, USDC, USDT and DAI at one mainnet block height. Other token discovery is planned through receipt logs and per-vault manual entries stored locally. Receiver callbacks acknowledge safe NFT transfers without keeping an inventory in vault storage.
+The input meter uses length, character variety and simple repetition patterns. It credits a private email only when selected and uses the local part before a plus tag. Human phrases, quotations and personal identifiers can be much easier to guess than this heuristic suggests. Losing the exact inputs can prevent recovery.
+
+The client reads ETH, USDC, USDT and DAI at the same mainnet block height. It can discover standard transfers to the vault in bounded finalized-block ranges and check holdings on the token contracts. A manually watched address may need a starting block. Watch addresses, token references and scan progress are saved in browser storage. If a provider cannot read historical logs, add a token contract and NFT ID manually.
+
+A release with an official deployment must include its chain ID, factory and verifier addresses, bytecode hashes, creation block and compiled vault creation code. The client checks the local CREATE2 prediction against the factory. Imported withdrawals bind the chain, vault and fields in the signed file. Before relay the client verifies both signatures, key commitments, nonce and deadline and simulates the transaction.

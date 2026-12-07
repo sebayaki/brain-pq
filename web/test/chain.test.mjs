@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: BUSL-1.1
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
+import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
+import {
+  bytesToHex,
+  hexToBytes,
+  encodeEventTopics,
+  getAddress,
+  keccak256,
+  parseAbiItem,
+  zeroAddress,
+} from 'viem';
+import {
+  CREATION_FEE,
+  TREASURY,
+  createVault,
+  inspectVault,
+  makeSignedPackage,
+  normalizeWithdrawal,
+  parseSignedPackage,
+  predictVault,
+  submitWithdrawal,
+  withdrawalDigest,
+} from '../src/chain.mjs';
+
+const vault = '0x4FE00759A87bF3646bB124C73d9Ae61055D9D16D';
+const recipient = '0x000000000000000000000000000000000000b200';
+const withdrawal = {
+  kind: 0,
+  token: zeroAddress,
+  recipient,
+  amount: '123',
+  tokenId: '0',
+  nonce: '0',
+  deadline: '1900000000',
+};
+const reference = '0xea3b87366228c35eb7d76eb00ff0a7910bcb18cc50a054a77caa21ff8a843b92';
+const fixture = await readFile(
+  new URL('../../contracts/test/fixtures/hybrid-withdrawal.bin', import.meta.url),
+);
+const bytes = (start, end) => '0x' + fixture.subarray(start, end).toString('hex');
+const proofs = {
+  slhKey: bytes(0, 32),
+  slhSignature: bytes(32, 7888),
+  mlKey: bytes(7888, 9200),
+  mlSignature: bytes(9200),
+};
+const keys = { slhKeyHash: keccak256(proofs.slhKey), mlKeyHash: keccak256(proofs.mlKey) };
+
+test('matches the independently signed Solidity fork withdrawal digest', () => {
+  assert.equal(withdrawalDigest(vault, withdrawal), reference);
+  const pkg = makeSignedPackage(vault, withdrawal, proofs);
+  assert.deepEqual(parseSignedPackage(JSON.stringify(pkg)), pkg);
+  assert.throws(
+    () => parseSignedPackage({ ...pkg, withdrawal: { ...withdrawal, amount: '124' } }),
+    /digest/,
+  );
+  assert.throws(() => parseSignedPackage({ ...pkg, chainId: 2 }), /mainnet/);
+  assert.throws(() => parseSignedPackage({ ...pkg, mlSignature: '0xaabb' }), /ML signature/);
+  assert.throws(
+    () => parseSignedPackage({ ...pkg, mlSignature: '0x' + '00'.repeat(2420) }),
+    /signatures are invalid/,
+  );
+});
+
+test('enforces canonical integer widths and asset shapes for offline signing', () => {
+  for (const invalid of [1.25, Number.MAX_SAFE_INTEGER + 1, 1n << 256n, '012', '-1', true]) {
+    assert.throws(() => normalizeWithdrawal({ ...withdrawal, amount: invalid }));
+  }
+  for (const invalid of [
+    { recipient: zeroAddress },
+    { kind: 1 },
+    { tokenId: 2 },
+    { deadline: 0 },
+    { kind: 2, token: recipient, amount: 2 },
+  ]) {
+    assert.throws(() => normalizeWithdrawal({ ...withdrawal, ...invalid }));
+  }
+  assert.equal(
+    normalizeWithdrawal({ ...withdrawal, kind: '2', token: recipient, amount: 1, tokenId: 5n })
+      .tokenId,
+    '5',
+  );
+});
+
+test('unreleased build disables prediction, creation and broadcast before any RPC call', async () => {
+  assert.throws(() => predictVault(keys), /not been released/);
+  await assert.rejects(createVault(null, null, keys), /not been released/);
+  await assert.rejects(inspectVault(null, vault), /not been released/);
+  await assert.rejects(
+    submitWithdrawal(null, null, makeSignedPackage(vault, withdrawal, proofs)),
+    /not been released/,
+  );
+});
+
+const addr = (n) => getAddress('0x' + n.toString(16).padStart(40, '0'));
+const txHash = '0x' + 'da'.repeat(32);
+function setup(pair = keys) {
+  const hash = keccak256('0x6010');
+  const d = {
+    chainId: 1,
+    factory: addr(1),
+    slhVerifier: addr(2),
+    mlVerifier: addr(3),
+    factoryCodeHash: hash,
+    slhCodeHash: hash,
+    mlCodeHash: hash,
+    vaultCreationCode: '0x60aa',
+    fromBlock: 100n,
+  };
+  const predicted = predictVault(pair, d);
+  const values = {
+    CREATION_FEE,
+    TREASURY,
+    slhVerifier: d.slhVerifier,
+    mlVerifier: d.mlVerifier,
+    predictVault: predicted,
+    ...pair,
+    nonce: 0n,
+    withdrawalDigest: withdrawalDigest(predicted, withdrawal),
+  };
+  const calls = [];
+  const client = {
+    getChainId: async () => 1,
+    getCode: async () => '0x6010',
+    readContract: async ({ functionName }) => values[functionName],
+    getBlock: async () => ({ timestamp: 5n }),
+    call: async (tx) => {
+      calls.push(['simulate', tx]);
+    },
+    estimateGas: async () => 123000n,
+  };
+  const provider = {
+    request: async ({ method, params }) => {
+      if (method === 'eth_requestAccounts' || method === 'eth_accounts') return [addr(4)];
+      if (method === 'eth_chainId') return '0x1';
+      if (method === 'eth_sendTransaction') {
+        calls.push(['send', params[0]]);
+        return txHash;
+      }
+      throw Error('Unexpected method.');
+    },
+  };
+  return { d, client, provider, predicted, values, calls };
+}
+
+test('checks official factory, provenance, nonce, commitments, simulation and wallet state before submission', async () => {
+  const slh = slh_dsa_sha2_128s.keygen();
+  const ml = ml_dsa44.keygen();
+  const slhKey = bytesToHex(slh.publicKey);
+  const mlKey = bytesToHex(ml.publicKey);
+  const { d, client, provider, predicted, values, calls } = setup({
+    slhKeyHash: keccak256(slhKey),
+    mlKeyHash: keccak256(mlKey),
+  });
+  const message = hexToBytes(withdrawalDigest(predicted, withdrawal));
+  const pkg = makeSignedPackage(predicted, withdrawal, {
+    slhKey,
+    mlKey,
+    slhSignature: bytesToHex(slh_dsa_sha2_128s.sign(message, slh.secretKey)),
+    mlSignature: bytesToHex(ml_dsa44.sign(message, ml.secretKey)),
+  });
+  assert.equal(await submitWithdrawal(client, provider, pkg, d), txHash);
+  assert.equal(calls[0][0], 'simulate');
+  assert.equal(calls[1][1].to, predicted);
+  assert.equal(calls[1][1].value, '0x0');
+  assert.equal(calls[1][1].data, calls[0][1].data);
+  values.nonce = 1n;
+  await assert.rejects(submitWithdrawal(client, provider, pkg, d), /nonce changed/);
+  values.nonce = 0n;
+  await assert.rejects(inspectVault(client, addr(56), d), /does not belong/);
+  await assert.rejects(
+    submitWithdrawal(
+      client,
+      {
+        request: async ({ method }) =>
+          method === 'eth_chainId'
+            ? '0x1'
+            : method === 'eth_requestAccounts'
+              ? [addr(4)]
+              : [addr(5)],
+      },
+      pkg,
+      d,
+    ),
+    /account or network changed/,
+  );
+  await assert.rejects(
+    submitWithdrawal({ ...client, estimateGas: async () => 1n << 25n }, provider, pkg, d),
+    /gas limit/,
+  );
+  await assert.rejects(
+    submitWithdrawal({ ...client, getCode: async () => '0x6000' }, provider, pkg, d),
+    /bytecode/,
+  );
+  assert.equal(calls.filter(([type]) => type === 'send').length, 1);
+});
+
+test('creation requires the exact fee and expected factory event on a successful receipt', async () => {
+  const { d, client, provider, predicted, calls } = setup();
+  client.getCode = async ({ address }) => (address === predicted ? '0x' : '0x6010');
+  const event = parseAbiItem(
+    'event VaultCreated(address indexed vault,bytes32 indexed slhKeyHash,bytes32 indexed mlKeyHash)',
+  );
+  const topics = encodeEventTopics({
+    abi: [event],
+    eventName: 'VaultCreated',
+    args: { vault: predicted, ...keys },
+  });
+  client.waitForTransactionReceipt = async () => ({
+    status: 'success',
+    transactionHash: txHash,
+    blockNumber: 100n,
+    logs: [{ address: d.factory, topics, data: '0x' }],
+  });
+  assert.deepEqual(await createVault(client, provider, keys, d), {
+    address: predicted,
+    hash: txHash,
+    blockNumber: 100n,
+  });
+  assert.equal(calls[1][1].value, '0x2386f26fc10000');
+  client.waitForTransactionReceipt = async () => ({ status: 'success', logs: [] });
+  await assert.rejects(createVault(client, provider, keys, d), /expected vault/);
+});

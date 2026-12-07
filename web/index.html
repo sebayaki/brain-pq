@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#10130f">
+  <meta name="description" content="Derive two post-quantum signing keys offline and manage your personal Ethereum vault.">
+  <meta property="og:title" content="BrainPQ — Vault console">
+  <meta property="og:description" content="An Ethereum vault with two post-quantum signatures on every withdrawal.">
+  <meta property="og:type" content="website">
+  <title>Key generation · BrainPQ</title>
+  <link rel="icon" href="{{MARK}}">
+  <style>{{STYLES}}</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to workspace</a>
+<header class="mast"><div class="mast-inside">
+  <a class="brand" href="#keys" aria-label="BrainPQ, key generation"><img src="{{MARK}}" width="34" height="34" alt="">Brain<span>PQ</span></a>
+  <span class="mast-rule"></span><span class="console-label">Vault console</span>
+  <div class="mast-actions"><span class="chain-tag"><i data-icon="eth"></i>Ethereum<span class="full-word">&nbsp;mainnet</span></span><button id="connect" class="wallet"><i data-icon="wallet"></i><span>Connect wallet</span></button></div>
+</div></header>
+<div class="shell">
+  <aside class="rail"><div class="rail-content"><div class="rail-label">Workspace</div>
+    <nav aria-label="Workspace">
+      <a href="#keys" data-page="keys"><i data-icon="key"></i><span>Key generation</span></a>
+      <a href="#vault" data-page="vault"><i data-icon="vault"></i><span>Vault</span></a>
+      <a href="#assets" data-page="assets"><i data-icon="portfolio"></i><span>Assets</span></a>
+      <a href="#withdraw" data-page="withdraw"><i data-icon="withdraw"></i><span>Withdraw</span></a>
+    </nav>
+    <div class="utility"><div class="rail-label">Resources</div>
+      <button data-action="guide"><i data-icon="book"></i>Protocol guide</button>
+      <button data-action="download"><i data-icon="download"></i>Offline client</button>
+      <a href="https://github.com/sebayaki/brain-pq" target="_blank" rel="noreferrer"><i data-icon="git"></i>Source code<i class="external" data-icon="upRight"></i></a>
+    </div>
+  </div><div class="rail-bottom"><span class="status-dot"></span> Research build</div></aside>
+  <main id="main" tabindex="-1">
+    <div class="crumb"><span class="crumb-mark" aria-hidden="true">/</span> Workspace <span class="crumb-sep">/</span> <span id="current-page">Key generation</span></div>
+    <section id="keys-page">
+      <div class="page-title"><div><h1>Key generation</h1><p>Derive both signing keys on this device.</p></div><span class="mode"><i data-icon="chip"></i>Local processing</span></div>
+      <div class="workbench">
+        <section class="surface derive-card" aria-labelledby="inputs-title">
+          <div class="surface-head"><span class="tile-icon"><i data-icon="key"></i></span><h2 id="inputs-title">Derivation inputs</h2></div>
+          <form id="key-form" autocomplete="off">
+            <div class="field"><label for="passphrase">Passphrase</label><div class="input-with"><input id="passphrase" type="password" placeholder="Enter your passphrase" required autocapitalize="none" spellcheck="false" autocomplete="off"><button class="field-action" type="button" id="reveal" aria-label="Show passphrase" aria-pressed="false"><i data-icon="eye"></i></button></div>
+              <div class="strength"><div class="strength-bars" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b><b></b></div><span id="strength-text">Guesswork estimate</span></div>
+            </div>
+            <div class="field email"><label for="email">Email salt <span>Optional</span></label><div class="email-wrap"><input id="email" type="email" placeholder="you@example.com" spellcheck="false" autocapitalize="none" autocomplete="off">
+              <label class="switch-line" title="Include a distinct private email in the guesswork estimate"><input type="checkbox" id="private-email" aria-label="Treat email as private in the guesswork estimate"><span class="switch" aria-hidden="true"></span>Private salt</label></div>
+            </div>
+            <button class="primary generate" type="submit" id="derive"><i data-icon="key"></i><span>Generate keys</span><i class="end" data-icon="arrow"></i></button>
+            <div class="confidential"><i data-icon="lock"></i>Passphrase and salt stay on this device.</div>
+          </form>
+          <div id="key-output" aria-live="polite" hidden></div>
+        </section>
+        <section class="surface architecture" aria-labelledby="architecture-title">
+          <div class="image-pane"><img class="core-img" src="{{CORE}}" alt="Two interlocking layers of titanium and translucent green lattice"><div class="art-caption"><span class="micro-label"><span class="tiny-cross">+</span> Signing architecture</span><h2 id="architecture-title">Dual-signature core</h2></div></div>
+          <div class="scheme"><span class="scheme-icon"><i data-icon="hash"></i></span><div><strong>SLH-DSA</strong><small>Hash-based signature</small></div><span class="fips">FIPS 205</span></div>
+          <div class="scheme"><span class="scheme-icon"><i data-icon="lattice"></i></span><div><strong>ML-DSA</strong><small>Lattice-based signature</small></div><span class="fips">FIPS 204</span></div>
+        </section>
+      </div>
+      <section class="next-step"><span class="next-symbol"><i data-icon="vault"></i></span><div><h3>Vault deployment</h3><p>Preview your vault address and check its deployment status.</p></div><a class="text-link" href="#vault">Open vault <i data-icon="arrow"></i></a></section>
+    </section>
+    <section id="workspace-page" hidden></section>
+    <footer><span>BrainPQ <span class="foot-slash">/</span> Ethereum vault protocol</span><button data-action="guide">Protocol guide <i data-icon="upRight"></i></button></footer>
+  </main>
+</div>
+<dialog id="guide"><div class="dialog-head"><h2>Protocol guide</h2><button type="button" id="guide-close" class="icon-btn" aria-label="Close guide"><i data-icon="close"></i></button></div>
+<p>Every withdrawal requires a hash-based SLH-DSA signature and a lattice-based ML-DSA signature over the same instruction.</p>
+<details open><summary>Passphrase and email</summary><p>The same inputs reproduce both keys. Enter your email salt exactly as used at creation. The estimate is a rough model of guessing effort. Choosing the private email option changes only the estimate.</p></details>
+<details><summary>Offline signing</summary><p>Download the self-contained client, disconnect, and generate your keys. Review the vault, asset, recipient, amount, nonce and deadline before signing. A connected device can submit the signed file.</p></details>
+<details><summary>Factory and fees</summary><p>The official mainnet factory has no published deployment yet. It will collect 0.01 ETH per vault creation. Each transaction also uses Ethereum gas. This research implementation has not been independently audited.</p></details>
+<details><summary>Licenses and notices</summary><pre class="license-notes">{{NOTICES}}</pre></details>
+<button class="secondary" data-action="download"><i data-icon="download"></i>Download offline client</button></dialog>
+<div id="toast" role="status" hidden></div>
+<script id="key-worker" type="application/octet-stream">{{WORKER}}</script>
+<script id="offline-template" type="application/octet-stream">{{TEMPLATE}}</script>
+<script id="application">{{APP}}</script>
+</body></html>

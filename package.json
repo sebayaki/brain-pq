@@ -1,0 +1,21 @@
+{
+  "name": "brain-pq",
+  "private": true,
+  "type": "module",
+  "license": "BUSL-1.1",
+  "engines": {
+    "node": ">=26.14.0"
+  },
+  "scripts": {
+    "build": "node web/build.mjs",
+    "test": "node --test web/test/*.test.mjs"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.5.0",
+    "@noble/post-quantum": "0.7.1",
+    "viem": "2.58.10"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
