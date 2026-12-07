@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: BUSL-1.1
+
+const assets = [
+  { symbol: 'ETH', decimals: 18, contract: null },
+  { symbol: 'USDC', decimals: 6, contract: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48' },
+  { symbol: 'USDT', decimals: 6, contract: '0xdac17f958d2ee523a2206206994597c13d831ec7' },
+  { symbol: 'DAI', decimals: 18, contract: '0x6b175474e89094c44da98b954eedeac495271d0f' },
+];
+
+const quantity = /^0x(?:0|[1-9a-f][0-9a-f]{0,63})$/i;
+const uint256Word = /^0x[0-9a-f]{64}$/i;
+
+async function requireMainnet(provider) {
+  if (await provider.request({ method: 'eth_chainId' }) !== '0x1') {
+    throw new Error('Select Ethereum mainnet to read balances.');
+  }
+}
+
+/**
+ * Read one address at a single block height through an EIP-1193 provider.
+ * Returns { blockNumber: bigint, balances: Array<{ symbol, decimals, contract,
+ * balance: bigint | null, error: string | null }> }. Balances are in base units.
+ * A failed asset has a null balance. Address, chain, and block errors reject the read.
+ */
+export async function readMainnetBalances(provider, address) {
+  if (typeof address !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(address)) {
+    throw new TypeError('Expected a 20-byte Ethereum address.');
+  }
+  await requireMainnet(provider);
+  const block = await provider.request({ method: 'eth_blockNumber' });
+  if (typeof block !== 'string' || !quantity.test(block)) {
+    throw new Error('Invalid Ethereum block number.');
+  }
+
+  // balanceOf(address) takes one left-padded ABI word.
+  const data = '0x70a08231' + address.slice(2).toLowerCase().padStart(64, '0');
+  const balances = await Promise.all(assets.map(async (asset) => {
+    try {
+      const result = asset.contract === null
+        ? await provider.request({ method: 'eth_getBalance', params: [address, block] })
+        : await provider.request({ method: 'eth_call', params: [{ to: asset.contract, data }, block] });
+      const encoding = asset.contract === null ? quantity : uint256Word;
+      if (typeof result !== 'string' || !encoding.test(result)) {
+        throw new Error('Invalid balance response.');
+      }
+      return { ...asset, balance: BigInt(result), error: null };
+    } catch (error) {
+      return { ...asset, balance: null, error: error?.message || 'Balance unavailable.' };
+    }
+  }));
+
+  // A wallet provider can switch chains while the four requests are in flight.
+  await requireMainnet(provider);
+  return { blockNumber: BigInt(block), balances };
+}
