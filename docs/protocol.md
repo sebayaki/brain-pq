@@ -33,7 +33,7 @@ The SLH public key and signature occupy 32 and 7,856 bytes. The ML public key an
 
 A local Web Worker runs scrypt followed by Argon2id, then derives the two signing keys with distinct HKDF labels. Locking the keys terminates the worker. See the [key derivation specification](derivation.md).
 
-The input meter uses length, character variety and simple repetition patterns. It credits a private email only when selected and uses the local part before a plus tag. Human phrases, quotations and personal identifiers can be much easier to guess than this heuristic suggests. Losing the exact inputs can prevent recovery.
+The input meter runs zxcvbn locally with the bundled English and common-password dictionaries. It credits a private email only when selected and uses the local part before a plus tag. Human phrases, quotations and personal identifiers can be much easier to guess than this heuristic suggests. Losing the exact inputs can prevent recovery.
 
 Opening a watched vault first verifies it against the official Sepolia deployment, then reads its ETH and test USDC at the same block height. In the background, the client asks the public Sepolia Blockscout index for token contracts and collectible IDs, then checks balances and ownership on Ethereum. If the index is unavailable, the client searches finalized incoming transfers in batches, starting with recent blocks. An interrupted search resumes from saved block cursors. Known balances remain visible while discovery proceeds. A token contract and collectible ID can also be added directly.
 
