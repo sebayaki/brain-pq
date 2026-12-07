@@ -24,7 +24,7 @@ async function bundle(entry) {
   });
   return { code: result.outputFiles[0].text, inputs: Object.keys(result.metafile.inputs) };
 }
-const [client, worker, template, baseStyles, portfolioStyles, walletStyles, diagram, mark] =
+const [client, worker, rawTemplate, baseStyles, portfolioStyles, walletStyles, diagram, mark] =
   await Promise.all([
     bundle('app.mjs'),
     bundle('key-worker.mjs'),
@@ -35,6 +35,10 @@ const [client, worker, template, baseStyles, portfolioStyles, walletStyles, diag
     readFile(join(web, 'assets/dual-signature.svg')),
     readFile(join(web, 'assets/mark.svg')),
   ]);
+const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Expected a numeric release version.');
+// Bake the same version into the served page and the template used for offline copies.
+const template = rawTemplate.replace('{{VERSION}}', version);
 // Collect the license for each package with actual bundled modules, including nested versions.
 const packages = new Set();
 for (const input of [...client.inputs, ...worker.inputs]) {
@@ -43,6 +47,7 @@ for (const input of [...client.inputs, ...worker.inputs]) {
 }
 const notices = [
   await readFile(join(root, 'LICENSE'), 'utf8'),
+  'The GitHub mark from GitHub Octicons is copyright (c) 2026 GitHub Inc. and is distributed under the following MIT license.',
   await readFile(join(root, 'LICENSE-MIT'), 'utf8'),
 ];
 for (const path of [...packages].sort()) {

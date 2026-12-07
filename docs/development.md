@@ -45,7 +45,7 @@ npm test
 npm run build
 ```
 
-Open `dist/index.html` directly or serve it as a static page. The bundle embeds the worker, CSS, SVG artwork and third-party licenses. **Offline copy** saves the same self-contained HTML. Check its SHA-256 against `dist/SHA256SUMS.txt` after downloading it.
+Open `dist/index.html` directly or serve it as a static page. The bundle embeds the worker, CSS, SVG artwork and third-party licenses. **Offline Client** saves the same self-contained HTML. Check its SHA-256 against `dist/SHA256SUMS.txt` after downloading it.
 
 Key recovery works offline. The testnet client reads Sepolia balances through public RPCs. Token discovery runs in the background and queries the public Sepolia Blockscout index. The browser verifies holdings against token contracts. Creation and transfers use the factory identified by the bundled, verified [Sepolia deployment record](../web/src/deployment.json). The [deployment guide](deploy-sepolia.md) explains how to verify the record from receipts and compiler artifacts.
 
@@ -56,3 +56,15 @@ Key recovery works offline. The testnet client reads Sepolia balances through pu
 3. Bring the signed file to the connected client for relay. It checks the signatures, vault ownership, current nonce and expiry before requesting the gas payer's wallet confirmation. If the request has expired or another withdrawal advanced the nonce, prepare a new request on the connected device.
 
 The strength estimate is a local heuristic. The [derivation profile](derivation.md) specifies normalization, KDF parameters and interoperability vectors.
+
+## Release versions
+
+The hosted app and its offline download show the version from `package.json`. The first numbered release is **v1.0.0**.
+
+| Change | When to use it | How to release |
+| --- | --- | --- |
+| Major | An incompatible change to key derivation, the signature algorithms, or the official contract addresses | Run `npm version major --no-git-tag-version` and commit both package files with the change. |
+| Minor | A user-facing feature or layout change | Run `npm version minor --no-git-tag-version` and commit both package files with the change. |
+| Patch | A bug fix or small maintenance change | Push to `main`. The Pages workflow increments the patch number automatically. |
+
+The workflow tags each release. Retrying the same release keeps its version.

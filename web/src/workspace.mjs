@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BUSL-1.1
-import { keccak256 } from 'viem';
+import { formatUnits, keccak256 } from 'viem';
 import {
   OFFICIAL_DEPLOYMENT,
   checkedAddress,
@@ -690,6 +690,12 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
           return;
         s.draft = { asset, recipient: '', amount: asset.kind === 2 ? '1' : '' };
         draw('[name="recipient"]');
+        break;
+      }
+      case 'max-amount': {
+        const { asset } = s.draft;
+        s.draft.amount = formatUnits(asset.balance, asset.decimals ?? 0);
+        el.form.elements.amount.value = s.draft.amount;
         break;
       }
       case 'edit':

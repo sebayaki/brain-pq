@@ -556,6 +556,26 @@
 .pf-field input {
   font-size: 16px;
 }
+.pf-amount-field {
+  position: relative;
+}
+.pf-amount-field input {
+  padding-right: 66px;
+}
+.pf-max {
+  position: absolute;
+  right: 4px;
+  bottom: 2px;
+  min-width: 56px;
+  min-height: 44px;
+  border-radius: 5px;
+  color: var(--pine);
+  font: 650 14px/1 var(--sans);
+}
+.pf-max:hover,
+.pf-max:focus-visible {
+  background: var(--wash);
+}
 .pf-transfer form {
   max-width: 590px;
 }

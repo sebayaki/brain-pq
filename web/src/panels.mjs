@@ -296,7 +296,10 @@ function transfer(s) {
           ? 'Quantity'
           : 'Amount';
     content = `<form data-form="prepare">${field('Recipient address', 'recipient', recipient, inputAddress)}
-      ${asset.kind === 2 ? '' : field(label, 'amount', amount, 'inputmode="decimal" placeholder="0" autocomplete="off" maxlength="340"')}
+      ${asset.kind === 2 ? '' : `<div class="pf-amount-field">
+        ${field(label, 'amount', amount, 'inputmode="decimal" placeholder="0" autocomplete="off" maxlength="340"')}
+        <button type="button" class="pf-max" data-action="max-amount" title="Use full available balance">Max</button>
+      </div>`}
       <p>Available · ${escape(balance(asset))} ${escape(symbol)}</p><div class="pf-action-row">${submit('Review transfer')}${button('Cancel', 'cancel-transfer')}</div></form>`;
     controls = '';
   }

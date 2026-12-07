@@ -115,7 +115,7 @@ svg {
 .privacy,
 .network,
 .footer,
-.footer a,
+.resource-link,
 .entry-head,
 .dialog-head,
 .primary,
@@ -146,25 +146,30 @@ svg {
   font-weight: 480;
 }
 .resources {
-  gap: 28px;
+  gap: clamp(14px, 2vw, 24px);
 }
-.guide-link,
+.resource-link,
 .download,
-.footer a,
 .saved-link {
   font-size: 13px;
   font-weight: 550;
 }
+.resource-link {
+  min-height: 44px;
+  gap: 7px;
+  white-space: nowrap;
+}
+.resources svg {
+  width: 17px;
+  height: 17px;
+}
 .download {
+  white-space: nowrap;
   border: 1px solid #899b89;
   border-radius: 30px;
   gap: 8px;
   padding: 8px 16px;
-  min-height: 38px;
-}
-.download svg {
-  width: 15px;
-  height: 15px;
+  min-height: 44px;
 }
 .download:hover,
 .secondary:hover {
@@ -490,13 +495,10 @@ textarea::placeholder {
   padding-block: 19px 24px;
   color: var(--quiet);
 }
-.footer a {
-  gap: 5px;
-  font-size: 12px;
-}
-.footer svg {
-  width: 13px;
-  height: 13px;
+.release-version {
+  margin-left: auto;
+  font: 12px/1.4 var(--mono);
+  font-variant-numeric: tabular-nums;
 }
 .build-state {
   flex-wrap: wrap;
@@ -633,16 +635,12 @@ dialog p {
     width: 31px;
     height: 31px;
   }
-  .resources {
-    gap: 17px;
-  }
-  .guide-link,
+  .resource-link,
   .download {
     font-size: 12px;
   }
   .download {
     padding: 7px 11px;
-    min-height: 34px;
   }
   #home {
     display: flex;
@@ -703,9 +701,6 @@ dialog p {
     font-size: 10px;
     gap: 6px;
   }
-  .footer a {
-    font-size: 11px;
-  }
 }
 @media (max-width: 365px) {
   .frame {
@@ -713,9 +708,6 @@ dialog p {
   }
   .entry {
     padding: 18px;
-  }
-  .resources {
-    gap: 12px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -849,37 +841,21 @@ input[aria-invalid='true'] {
     gap: 14px;
   }
 }
-@media (max-width: 480px) {
-  .top-inner .resources {
-    gap: 12px;
-  }
-  .site-network {
-    border: 0;
-    padding: 0;
-    font-size: 10px;
-  }
-  .site-network i {
-    display: none;
-  }
-  .brand-group {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .brand {
-    font-size: 22px;
-    gap: 6px;
-  }
-  .brand img {
-    width: 28px;
-    height: 28px;
-  }
-  .site-network {
-    margin-left: 34px;
-    line-height: 1;
-  }
+@media (max-width: 520px) {
   .top-inner {
-    height: 65px;
+    flex-direction: column;
+    align-items: stretch;
+    height: auto;
+    gap: 5px;
+    padding-block: 12px 8px;
+  }
+  .brand-group,
+  .top-inner .resources {
+    justify-content: space-between;
+  }
+  .site-network {
+    padding-left: 0;
+    border: 0;
   }
   #guide .dialog-head {
     padding-inline: 20px;
