@@ -156,8 +156,37 @@
   color: #e6f2de;
   border: 1px solid #60846c;
   border-radius: 5px;
-  min-width: 40px;
-  min-height: 40px;
+  min-width: 44px;
+  min-height: 44px;
+}
+.pf-icon-button[data-copied='false'] svg:last-child,
+.pf-icon-button[data-copied='true'] svg:first-child {
+  display: none;
+}
+.pf-icon-button[data-copied='true'] {
+  color: #e1f2ce;
+  background: #2c634e;
+}
+.pf-creation-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 36px;
+  width: 100%;
+  margin: 0;
+}
+.pf-creation-roles > div {
+  flex: 1 1 230px;
+  max-width: 32ch;
+}
+.pf-creation-roles dt {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+.pf-creation-roles dd {
+  margin: 0;
+  color: #e1eadd;
+  font-size: 14px;
+  line-height: 1.5;
 }
 .pf-icon-button:not(:disabled):hover {
   color: #fff;

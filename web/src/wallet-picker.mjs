@@ -39,7 +39,7 @@ export function chooseGasWallet(registry, { signal, purpose } = {}) {
     </header>
     <p id="wallet-picker-purpose">${
       creation
-        ? `This wallet pays the 0.01 ETH creation fee and network gas on ${NETWORK.name}.`
+        ? `The wallet you choose pays <strong>0.01 ${NETWORK.testnet ? NETWORK.name + ' ' : ''}ETH</strong> plus network gas to create this vault.`
         : `This wallet pays network gas on ${NETWORK.name} to submit your signed withdrawal.`
     }</p>
     <div class="wallet-options" role="group" aria-label="Available wallets"></div>

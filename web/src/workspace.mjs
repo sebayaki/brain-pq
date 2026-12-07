@@ -179,6 +179,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
     return record;
   }
   function close() {
+    clearTimeout(session?.copyTimer);
     session?.lookup?.abort();
     session?.walletAction?.abort();
     ++version;
@@ -299,6 +300,31 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
     if (!session) return;
     session[session.dialog ? 'dialogError' : 'error'] = errorText(err, session.dialog);
     draw();
+  }
+  async function copyAddress(s) {
+    if (s.copyPending) return;
+    s.copyPending = true;
+    function setCopied(value) {
+      s.copied = value;
+      const button = root.querySelector('[data-action="copy"]');
+      if (!button) return;
+      button.dataset.copied = String(value);
+      button.title = button.ariaLabel = value ? 'Address copied' : 'Copy address';
+    }
+    clearTimeout(s.copyTimer);
+    try {
+      await navigator.clipboard.writeText(s.address);
+      if (session !== s) return;
+      setCopied(true);
+      notify('Address copied.');
+      s.copyTimer = setTimeout(() => setCopied(false), 2000);
+    } catch {
+      if (session !== s) return;
+      setCopied(false);
+      notify('Clipboard unavailable. Select the address and copy it manually.');
+    } finally {
+      s.copyPending = false;
+    }
   }
   function newTransfer(s) {
     s.draft = null;
@@ -661,10 +687,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
         if (s.verified) onUnlock(s.address);
         break;
       case 'copy':
-        return task('Copying address…', async (s, current) => {
-          await navigator.clipboard.writeText(s.address);
-          if (current()) s.message = 'Address copied.';
-        });
+        return copyAddress(s);
       case 'forget': {
         saved.list = saved.list.filter((w) => w.address !== s.address);
         saved.active = saved.list[0]?.address;

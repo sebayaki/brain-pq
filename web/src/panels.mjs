@@ -16,6 +16,7 @@ const inputAddress =
   'minlength="42" maxlength="42" placeholder="0x…" autocapitalize="none" autocomplete="off" spellcheck="false"';
 const integer = 'inputmode="numeric" pattern="[0-9]+"';
 const localGlyphs = {
+  check: '<path d="m5 12 4 4L19 6"/>',
   refresh: '<path d="M19 8a7.5 7.5 0 1 0 .2 7M19 4v4h-4"/>',
   add: '<path d="M12 5v14M5 12h14"/>',
   verified:
@@ -131,7 +132,7 @@ function identity(s, hasFiles) {
   const primary =
     owner && !s.verified
       ? s.absent
-        ? button('Create vault · 0.01 ETH', 'create', { style: 'light', mark: 'add' })
+        ? button('Create vault', 'create', { style: 'light', mark: 'add' })
         : s.connectionError || s.loading
           ? ''
           : button('Check vault', 'refresh', { style: 'light', mark: 'refresh' })
@@ -147,16 +148,17 @@ function identity(s, hasFiles) {
   const shelf = inventory
     ? `<div class="pf-native"><span>${(native?.stale || s.connectionError) && amount != null ? 'Last checked ETH balance' : 'ETH balance'}</span><p>${amount == null ? (s.loading ? '<i class="pf-loading-ledger" aria-label="Loading balance"></i>' : '<span class="pf-no-amount">Unavailable</span>') : `<strong title="${escape(amount)} ETH" aria-label="${escape(amount)} ETH">${escape(summaryAmount(amount))}</strong><small>ETH</small>`}</p></div>`
     : '';
-  const hint =
-    owner && !s.verified && !s.loading && !s.connectionError
-      ? `<p class="pf-summary-note">${
-          s.absent
-            ? `Creation costs 0.01 ${escape(NETWORK.name)} ETH plus network gas. Create your vault before depositing.`
-            : 'Connect to the network to check whether this vault exists.'
-        }</p>`
-      : '';
+  const hint = owner && !s.verified && !s.loading && !s.connectionError
+    ? s.absent
+      ? `<dl class="pf-creation-roles">
+          <div><dt>Who can create it?</dt><dd>Anyone with an Ethereum wallet. Creating the vault grants no withdrawal rights.</dd></div>
+          <div><dt>How do I recover it?</dt><dd>Your original passphrase and email salt (if used) restore both withdrawal keys.</dd></div>
+        </dl>`
+      : '<p class="pf-summary-note">Connect to the network to check whether this vault exists.</p>'
+    : '';
+  const copyLabel = s.copied ? 'Address copied' : 'Copy address';
   return `${heading}<section class="pf-account" aria-label="Account summary"><div class="pf-account-info"><span class="pf-mode">${glyph(s.verified ? 'verified' : owner ? 'key' : 'watch', 15)}${info}</span>
-    <div class="pf-address"><span>${addressLabel}</span><div><code>${escape(s.address)}</code>${!owner || s.verified ? `<button type="button" data-action="copy" class="pf-icon-button" aria-label="Copy address" title="Copy address">${glyph('copy', 16)}</button>` : ''}</div></div>
+    <div class="pf-address"><span>${addressLabel}</span><div><code>${escape(s.address)}</code><button type="button" data-action="copy" class="pf-icon-button" data-copied="${!!s.copied}" aria-label="${copyLabel}" title="${copyLabel}">${glyph('copy', 16)}${glyph('check', 18)}</button></div></div>
     ${hint}${primary}${s.createHash ? txLink(s.createHash) : ''}</div>${shelf}</section>`;
 }
 

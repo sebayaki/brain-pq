@@ -74,11 +74,11 @@
   <div class="dialog-head"><h2 id="guide-title">Vault guide</h2><button id="guide-close" class="icon-btn" aria-label="Close guide"><i data-icon="close"></i></button></div>
   <div class="guide-content">
     <section><h3>Open or create a vault</h3><p>Enter a strong passphrase and, optionally, a recovery email. Use the same spelling and capitalization each time. BrainPQ derives both keys on your device. Anyone who guesses your inputs can recover them.</p>
-    <p>Choose <strong>Find my vault</strong> to see your vault address. In the downloaded HTML, choose <strong>Check vault</strong> to look it up online. For a new vault, choose an installed Ethereum wallet to pay the creation fee and gas. On a phone, you can open BrainPQ in your wallet’s browser.</p></section>
+    <p>Choose <strong>Find my vault</strong> to see your vault address. In the downloaded HTML, choose <strong>Check vault</strong> to look it up online. Any Ethereum wallet can create the vault. Wait for creation to be confirmed before depositing.</p></section>
     <section><h3>Two signatures for every withdrawal</h3><p>SLH-DSA signs using a hash tree. ML-DSA signs using a lattice. The vault checks both signatures against the same recipient, asset and amount.</p></section>
     <section><h3>Watch an address</h3><p>Choose <strong>Watch address</strong> to view a public address and its holdings on <span data-network></span>. While you watch, public network services receive the address to look up its holdings. Your watchlist is saved on this device.</p></section>
     <section><h3>Sign offline</h3><p>Choose <strong>Offline Client</strong> to download this page. On a connected device, choose an asset and export its transfer request. Open it on your offline signing device, review the recipient and amount, and bring the signed file back to submit within one hour.</p></section>
-    <section><h3>Network and fees</h3><p><span id="factory-status"></span> BrainPQ charges no deposit or withdrawal fee. The contracts have not been independently audited.</p></section>
+    <section><h3>Network and fees</h3><p>This build uses <span data-network></span>. BrainPQ charges no deposit or withdrawal fee. The contracts have not been independently audited.</p></section>
     <details><summary>Licenses and notices</summary><pre class="license-notes">{{NOTICES}}</pre></details>
   </div>
 </dialog>
