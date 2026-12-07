@@ -24,11 +24,12 @@ async function bundle(entry) {
   });
   return { code: result.outputFiles[0].text, inputs: Object.keys(result.metafile.inputs) };
 }
-const [client, worker, template, css, diagram, mark] = await Promise.all([
+const [client, worker, template, baseStyles, portfolioStyles, diagram, mark] = await Promise.all([
   bundle('app.mjs'),
   bundle('key-worker.mjs'),
   readFile(join(web, 'index.html'), 'utf8'),
   readFile(join(web, 'src/style.css'), 'utf8'),
+  readFile(join(web, 'src/portfolio.css'), 'utf8'),
   readFile(join(web, 'assets/dual-signature.svg')),
   readFile(join(web, 'assets/mark.svg')),
 ]);
@@ -57,7 +58,7 @@ const parts = {
   TEMPLATE: Buffer.from(template).toString('base64'),
   MARK: 'data:image/svg+xml;base64,' + mark.toString('base64'),
   DIAGRAM: 'data:image/svg+xml;base64,' + diagram.toString('base64'),
-  STYLES: css,
+  STYLES: baseStyles + '\n' + portfolioStyles,
   APP: escapeScript(client.code),
   WORKER: escapeScript(worker.code),
   NOTICES: notices

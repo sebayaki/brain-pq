@@ -3,7 +3,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { encodeAbiParameters, padHex, toEventSelector, toHex, zeroAddress } from 'viem';
 import { NETWORK } from '../src/network.mjs';
-import { manualAsset, readAsset, scanReceived } from '../src/assets.mjs';
+import {
+  indexedHoldings,
+  manualAsset,
+  nextHistoryRange,
+  readAsset,
+  scanReceived,
+} from '../src/assets.mjs';
 
 const vault = '0x0000000000000000000000000000000000000011';
 const token = '0x0000000000000000000000000000000000000055';
@@ -117,4 +123,60 @@ test('RPC failures keep the caller cursor retryable and bounded range errors shr
     ),
     /offline/,
   );
+});
+
+test('discovers every index page by address and keeps balances out of untrusted index data', async (t) => {
+  const requests = [];
+  const nft = '0x0000000000000000000000000000000000000066';
+  const pages = [
+    {
+      items: [{ token: { type: 'ERC-20', address_hash: token }, value: '9000' }],
+      next_page_params: { items_count: 1 },
+    },
+    { items: [], next_page_params: null },
+    {
+      items: [{ token: { type: 'ERC-1155', address_hash: nft }, id: '7', value: '33' }],
+      next_page_params: null,
+    },
+  ];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    requests.push(new URL(url));
+    assert.equal(options.credentials, 'omit');
+    assert.equal(options.referrerPolicy, 'no-referrer');
+    return new Response(JSON.stringify(pages.shift()));
+  });
+  const found = [];
+  for await (const page of indexedHoldings(vault, new AbortController().signal))
+    found.push(...page);
+  assert.deepEqual(found, [manualAsset(1, token), manualAsset(3, nft, '7')]);
+  assert.deepEqual(
+    requests.map((url) => url.searchParams.get('items_count')),
+    [null, '1', null],
+  );
+  assert.ok(requests.every((url) => url.pathname.includes(vault)));
+});
+
+test('discovers recent holdings first, resumes previous history and tracks newly finalized head', () => {
+  const record = { before: null, head: null };
+  assert.deepEqual(nextHistoryRange(record, 89n, 75n), null);
+  assert.deepEqual(nextHistoryRange(record, 0n, 6000n), { from: 4001n, to: 6000n, first: true });
+  Object.assign(record, { before: '4001', head: '6001' });
+  assert.deepEqual(nextHistoryRange(record, 0n, 6000n), { from: 2001n, to: 4000n, older: true });
+  assert.deepEqual(nextHistoryRange(record, 3700n, 6000n), { from: 3700n, to: 4000n, older: true });
+  assert.deepEqual(nextHistoryRange(record, 3700n, 6010n), { from: 6001n, to: 6010n });
+  assert.equal(nextHistoryRange({ before: '3700', head: '6011' }, 3700n, 6010n), null);
+});
+
+test('gives a specific recovery action for wallet, token, transport and balance failures', async () => {
+  const { errorText } = await import('../src/workspace.mjs');
+  assert.match(
+    errorText({ shortMessage: 'Request failed', cause: { code: 4001 } }),
+    /closed the wallet/,
+  );
+  assert.match(errorText(new Error('execution reverted'), 'asset'), /token standard/);
+  assert.match(errorText(new Error('execution reverted'), 'transfer'), /asset and recipient/);
+  assert.match(errorText(new Error('insufficient funds for gas')), /wallet paying gas/);
+  assert.match(errorText(new Error('The amount exceeds the available balance')), /smaller amount/);
+  assert.match(errorText({ shortMessage: 'HTTP request failed.' }), /connection|offline/);
+  assert.match(errorText(new SyntaxError('Unexpected token')), /exported by BrainPQ/);
 });

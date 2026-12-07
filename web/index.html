@@ -16,42 +16,47 @@
 <body class="brainpq">
 <a class="skip" href="#main">Skip to vault</a>
 <header class="topbar"><div class="frame top-inner">
-  <button class="brand" id="brand-home" aria-label="BrainPQ home"><img src="{{MARK}}" width="43" height="43" alt=""><span>Brain<span class="brand-pq">PQ</span></span></button>
+  <div class="brand-group"><button class="brand" id="brand-home" aria-label="BrainPQ home"><img src="{{MARK}}" width="43" height="43" alt=""><span>Brain<span class="brand-pq">PQ</span></span></button><span class="site-network"><i data-icon="eth"></i><span data-network></span></span></div>
   <div class="resources"><button class="guide-link" data-action="guide">Guide</button><button class="download" data-action="download"><i data-icon="download"></i><span>Offline copy</span></button></div>
 </div></header>
 <main id="main" class="frame" tabindex="-1">
   <section id="home">
     <div class="intro">
-      <div class="network"><i data-icon="eth"></i><span data-network></span></div>
-      <h1>A post-quantum <br><em>Ethereum vault.</em></h1>
-      <p class="intro-copy">One passphrase recovers two signing keys. Every withdrawal requires a hash-based signature and a lattice-based signature.</p>
+      <h1>Your post-quantum <br><em>Ethereum vault.</em></h1>
+      <p class="intro-copy">Your passphrase recovers two keys. Your vault releases funds only when both post-quantum signatures approve the withdrawal.</p>
       <figure class="diagram"><img id="signature-diagram" src="{{DIAGRAM}}" alt="Hash-based SLH-DSA and lattice-based ML-DSA signatures must both approve the same withdrawal."></figure>
     </div>
     <section class="entry" aria-labelledby="entry-title">
-      <div class="entry-head"><span class="entry-glyph" aria-hidden="true"><i data-icon="key"></i></span><h2 id="entry-title">Open your vault</h2></div>
+      <div class="entry-head"><span class="entry-glyph" aria-hidden="true"><i data-icon="key"></i></span><h2 id="entry-title">Access your vault</h2></div>
       <div class="tabs" role="tablist" aria-label="Access method">
-        <button id="owner-tab" role="tab" aria-controls="owner-panel" aria-selected="true">Passphrase</button>
+        <button id="owner-tab" role="tab" aria-controls="owner-panel" aria-selected="true">Use passphrase</button>
         <button id="watch-tab" role="tab" aria-controls="watch-panel" aria-selected="false" tabindex="-1">Watch address</button>
       </div>
       <div id="owner-panel" role="tabpanel" aria-labelledby="owner-tab">
         <form id="key-form" autocomplete="off">
+          <p class="entry-intent">Choose a passphrase for a new vault, or enter your original one to recover it.</p>
           <div class="field"><label for="passphrase">Passphrase</label><div class="entry-input">
             <input id="passphrase" type="password" placeholder="Enter your passphrase" required autocapitalize="none" spellcheck="false" autocomplete="off">
             <button class="field-action" type="button" id="reveal" aria-label="Show passphrase" aria-pressed="false"><i data-icon="eye"></i></button>
           </div>
           <div class="strength"><div class="strength-bars" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b><b></b></div><span id="strength-text">Guesswork estimate</span></div></div>
           <div class="field"><label for="email">Email salt <span>Optional</span></label><div class="email-wrap">
-            <input id="email" type="email" placeholder="you@example.com" spellcheck="false" autocapitalize="none" autocomplete="off">
-            <label class="private" title="Include a distinct private email in the estimate"><input type="checkbox" id="private-email" aria-label="Treat email as private in the guesswork estimate"><span class="switch" aria-hidden="true"></span>Private salt</label>
+            <input id="email" aria-describedby="email-hint" type="email" placeholder="you@example.com" spellcheck="false" autocapitalize="none" autocomplete="off">
+            <label class="private" title="Include a distinct private email in the estimate"><input type="checkbox" id="private-email" aria-label="Include a private email in the strength estimate"><span class="switch" aria-hidden="true"></span>Private email</label>
           </div></div>
-          <button class="primary continue" type="submit" id="derive">Continue <i data-icon="arrow"></i></button>
-          <p class="privacy"><i data-icon="lock"></i>Your keys stay on this device.</p>
+          <p class="input-note" id="email-hint">Use the same email each time. It stays on this device.</p>
+          <button class="primary continue" type="submit" id="derive">Find my vault <i data-icon="arrow"></i></button>
+          <p class="privacy"><i data-icon="lock"></i>Keys stay on this device. No transaction is sent.</p>
         </form>
-        <div id="key-output" aria-live="polite" hidden></div>
+        <div id="key-output" class="progress-state" hidden>
+          <h3 tabindex="-1">Finding your vault</h3>
+          <p id="progress-stage" role="status">Preparing your passphrase</p>
+          <progress max="100" value="0" aria-label="Key recovery progress"></progress>
+          <button type="button" class="secondary" data-lock>Cancel</button>
+        </div>
       </div>
       <div id="watch-panel" role="tabpanel" aria-labelledby="watch-tab" hidden>
-        <form id="watch-form"><div class="field"><label for="watch-address">Ethereum address</label><input id="watch-address" placeholder="0x…" required autocomplete="off" spellcheck="false" autocapitalize="none"></div>
-        <p class="hint">View balances and collectibles on <span data-network></span> with a public address.</p>
+        <form id="watch-form"><p class="entry-intent">View balances and collectibles using a public address. Watching gives you read-only access.</p><div class="field"><label for="watch-address">Ethereum address</label><input id="watch-address" aria-describedby="entry-error" placeholder="0x…" required autocomplete="off" spellcheck="false" autocapitalize="none"></div>
         <button class="primary continue" type="submit">View holdings <i data-icon="arrow"></i></button></form>
         <button id="saved" class="saved-link" type="button" hidden>Open a saved address <i data-icon="arrow"></i></button>
       </div>
@@ -61,13 +66,18 @@
   <section id="workspace-page" hidden></section>
 </main>
 <footer class="frame footer"><span class="build-state"><span class="research-dot"></span>Research preview <span class="foot-divider">/</span> <span data-network></span></span><a href="https://github.com/sebayaki/brain-pq" target="_blank" rel="noreferrer">Source code <i data-icon="upRight"></i></a></footer>
-<dialog id="guide"><div class="dialog-head"><h2>Vault guide</h2><button id="guide-close" class="icon-btn" aria-label="Close guide"><i data-icon="close"></i></button></div>
-<details open><summary>Opening and recovering a vault</summary><p>Use the same passphrase and email salt each time. Both signing keys are derived locally. Keep the original inputs private. Someone who guesses them can recover both keys.</p></details>
-<details><summary>Why two post-quantum signatures?</summary><p>SLH-DSA uses a hash tree. ML-DSA uses a lattice. Each signs the same withdrawal, and the vault checks both signatures. The two public key fingerprints identify the keys your passphrase recovers.</p></details>
-<details><summary>Watching an address</summary><p>Open a public address to see its assets. Your watchlist stays in this browser. A public address alone gives read-only access.</p></details>
-<details><summary>Sending and signing offline</summary><p>Select an asset in a deployed BrainPQ vault. The connected device reads the next withdrawal number and prepares a request valid for one hour. For offline signing, move the request file to the device holding your keys. Review the recipient and amount before signing, then bring the signed file back to submit.</p></details>
-<details><summary>Deployment and fees</summary><p><span id="factory-status">The factory address is available in a build with a verified deployment.</span> Deposits and withdrawals carry no BrainPQ fee. The contracts have not been independently audited.</p></details>
-<details><summary>Licenses and notices</summary><pre class="license-notes">{{NOTICES}}</pre></details></dialog>
+<dialog id="guide" aria-labelledby="guide-title">
+  <div class="dialog-head"><h2 id="guide-title">Vault guide</h2><button id="guide-close" class="icon-btn" aria-label="Close guide"><i data-icon="close"></i></button></div>
+  <div class="guide-content">
+    <section><h3>Open or create a vault</h3><p>Enter a strong passphrase and, optionally, a recovery email. Use the same spelling and capitalization each time. BrainPQ derives both keys on your device. Anyone who guesses your inputs can recover them.</p>
+    <p>Choose <strong>Find my vault</strong> to see your vault address. When using the downloaded HTML, choose <strong>Check vault</strong> to look it up online. If the vault is new, you can then create it with your Ethereum wallet.</p></section>
+    <section><h3>Two signatures for every withdrawal</h3><p>SLH-DSA signs using a hash tree. ML-DSA signs using a lattice. The vault checks both signatures against the same recipient, asset and amount.</p></section>
+    <section><h3>Watch an address</h3><p>Choose <strong>Watch address</strong> to view a public address and its holdings on <span data-network></span>. While you watch, public network services receive the address to look up its holdings. Your watchlist is saved on this device.</p></section>
+    <section><h3>Sign offline</h3><p>Save an <strong>Offline copy</strong> of this page. On a connected device, choose an asset and export its transfer request. Open it on your offline signing device, review the recipient and amount, and bring the signed file back to submit within one hour.</p></section>
+    <section><h3>Network and fees</h3><p><span id="factory-status"></span> BrainPQ charges no deposit or withdrawal fee. The contracts have not been independently audited.</p></section>
+    <details><summary>Licenses and notices</summary><pre class="license-notes">{{NOTICES}}</pre></details>
+  </div>
+</dialog>
 <div id="toast" role="status" hidden></div>
 <script id="key-worker" type="application/octet-stream">{{WORKER}}</script>
 <script id="offline-template" type="application/octet-stream">{{TEMPLATE}}</script>

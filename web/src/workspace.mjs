@@ -11,23 +11,30 @@ import {
   publicClient,
   submitWithdrawal,
 } from './chain.mjs';
-import { manualAsset, readAsset, scanReceived } from './assets.mjs';
+import {
+  indexedHoldings,
+  manualAsset,
+  nextHistoryRange,
+  readAsset,
+  scanReceived,
+} from './assets.mjs';
 import { readBalances } from './balances.mjs';
 import { NETWORK, CHAIN_HEX } from './network.mjs';
 import { authorizeTransferRequest, prepareTransferRequest } from './transfer-request.mjs';
 import { panelMarkup } from './panels.mjs';
 
-const STORAGE_KEY = NETWORK.id === 1 ? 'brainpq.mainnet.watch.v1' : `brainpq.${NETWORK.id}.watch.v1`;
-const entry = (address, startBlock = '') => ({ address, assets: [], cursor: null, startBlock });
+const STORAGE_KEY =
+  NETWORK.id === 1 ? 'brainpq.mainnet.watch.v1' : `brainpq.${NETWORK.id}.watch.v1`;
+const entry = (address, startBlock = '') => ({
+  address,
+  assets: [],
+  before: null,
+  head: null,
+  startBlock,
+});
+const assetId = (a) => [a.kind, a.contract?.toLowerCase(), a.tokenId].join('/');
 function mergeAssets(existing, incoming) {
-  return [
-    ...new Map(
-      [...existing, ...incoming].map((a) => [
-        [a.kind, a.contract.toLowerCase(), a.tokenId].join('/'),
-        a,
-      ]),
-    ).values(),
-  ];
+  return [...new Map([...existing, ...incoming].map((a) => [assetId(a), a])).values()];
 }
 function readWatch() {
   const list = [];
@@ -38,10 +45,11 @@ function readWatch() {
         const address = checkedAddress(item.address);
         if (list.some((w) => w.address === address)) continue;
         const record = entry(address);
-        for (const prop of ['cursor', 'startBlock']) {
+        for (const prop of ['head', 'before', 'startBlock']) {
           if (typeof item[prop] === 'string' && /^\d{1,25}$/.test(item[prop]))
             record[prop] = item[prop];
         }
+        if (record.head === null || record.before === null) record.head = record.before = null;
         for (const a of item.assets ?? [])
           record.assets = mergeAssets(record.assets, [manualAsset(a.kind, a.contract, a.tokenId)]);
         list.push(record);
@@ -57,10 +65,64 @@ function readWatch() {
     return { list, active: list[0]?.address };
   }
 }
-function errorText(err) {
-  return err?.code === 4001
-    ? 'The wallet request was declined.'
-    : String(err?.shortMessage || err?.message || 'The request failed.').slice(0, 300);
+function connectionMessage() {
+  if (navigator.onLine === false) return "You're offline. Reconnect to update your portfolio.";
+  return `We couldn't reach ${NETWORK.name}. Check your connection and try again.`;
+}
+export function errorText(err, context = '') {
+  const summary = String(err?.shortMessage || err?.message || '');
+  let causes = '';
+  for (let cause = err, depth = 0; cause && depth < 8; cause = cause.cause, depth++) {
+    causes +=
+      ' ' +
+      [cause.name, cause.shortMessage, cause.details, cause.message].filter(Boolean).join(' ');
+    if (cause.code === 4001)
+      return 'You closed the wallet request. You can try again when you’re ready.';
+  }
+  if (/user rejected|user denied/i.test(causes))
+    return 'You closed the wallet request. You can try again when you’re ready.';
+  if (/insufficient funds|exceeds the balance of the account/i.test(causes))
+    return `Add ${NETWORK.name} ETH to the wallet paying gas, then try again.`;
+  if (/amount exceeds the available balance/i.test(causes))
+    return 'Check the available balance and enter a smaller amount.';
+  if (err instanceof SyntaxError) return 'Choose a transfer file exported by BrainPQ.';
+  if (
+    /returned no data|contractfunctionreverted|execution reverted|reverted with|contract call reverted/i.test(
+      causes,
+    )
+  ) {
+    return context === 'asset'
+      ? `Check the contract address, token standard and any item ID on ${NETWORK.name}, then try again.`
+      : 'The contract rejected this transaction. Check the asset and recipient, then prepare a fresh request.';
+  }
+  if (/chain.*mismatch|chain.*disconnected|unrecognized chain/i.test(causes))
+    return `Switch your wallet to ${NETWORK.name} and try again.`;
+  if (
+    /httprequesterror|http request|failed to fetch|network error|timeout|timed out|network request|socket|rate limit|limit exceeded/i.test(
+      causes,
+    )
+  )
+    return connectionMessage();
+  if (err?.shortMessage)
+    return context === 'asset'
+      ? `We couldn’t read that token. Check the address and standard on ${NETWORK.name}.`
+      : 'The request could not finish. Review the details and try again.';
+  return summary.slice(0, 240) || 'The action could not finish. Please try again.';
+}
+function mergeBalances(previous, incoming) {
+  const old = new Map((previous || []).map((row) => [assetId(row), row]));
+  return mergeAssets(
+    previous || [],
+    incoming.map((row) => {
+      const last = old.get(assetId(row));
+      return row.balance == null && last?.balance != null ? { ...last, stale: true } : row;
+    }),
+  );
+}
+function updateBalanceWarning(s) {
+  s.balanceWarning = s.rows?.some((row) => row.stale || row.balance == null)
+    ? 'Some balances could not be updated. Retry to check them again.'
+    : '';
 }
 function download(name, value) {
   const url = URL.createObjectURL(
@@ -103,6 +165,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
     return record;
   }
   function close() {
+    session?.lookup?.abort();
     ++version;
     session = null;
     root.removeAttribute('aria-busy');
@@ -119,9 +182,14 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
       mismatch: false,
       rows: null,
       asset: blankAsset(),
-      scanStart: '',
-      scanNote: '',
-      scanning: false,
+      loading: false,
+      connectionError: '',
+      balanceWarning: '',
+      checkingVerification: false,
+      discovery: 'idle',
+      dialog: null,
+      dialogError: '',
+      lookup: null,
       draft: null,
       request: null,
       signed: null,
@@ -131,51 +199,90 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
       error: '',
       pending: '',
       message: '',
-      openSections: new Set(),
     };
   }
   function draw(focus = '') {
-    if (!session) return;
     const s = session;
-    const activeElement = root.contains(document.activeElement) ? document.activeElement : null;
+    if (!s) return;
+    const active = root.contains(document.activeElement) ? document.activeElement : null;
+    const field = active?.name;
+    const button = active?.dataset.action;
+    const selection =
+      field && typeof active.selectionStart === 'number'
+        ? [active.selectionStart, active.selectionEnd]
+        : null;
+    const files = [...root.querySelectorAll('dialog input[type="file"]')].filter(
+      (input) => input.files.length,
+    );
     root.innerHTML = panelMarkup({ ...s, keys: getKeys(), watch: saved.list });
+    const modal = root.querySelector('dialog[data-dialog]');
+    if (modal) {
+      for (const input of files) {
+        const type = input.closest('form')?.dataset.form;
+        const fresh = modal.querySelector(`[data-form="${CSS.escape(type)}"] input[type="file"]`);
+        fresh?.replaceWith(input);
+      }
+      modal.showModal();
+      modal.addEventListener('cancel', (event) => {
+        event.preventDefault();
+        if (!s.pending) closeDialog(s);
+      });
+    }
+    root.removeAttribute('aria-busy');
     if (s.pending) {
       root.setAttribute('aria-busy', 'true');
       for (const el of root.querySelectorAll('button, input, select')) {
-        el.disabled = !['exit', 'pause'].includes(el.dataset.action);
+        el.disabled = el.dataset.action !== 'exit';
       }
-    } else root.removeAttribute('aria-busy');
-    if (focus) root.querySelector(focus)?.focus();
-    else if (activeElement?.name)
-      root
-        .querySelector(`[name="${CSS.escape(activeElement.name)}"]`)
-        ?.focus({ preventScroll: true });
+    }
+    const restore = focus
+      ? root.querySelector(focus)
+      : field
+        ? root.querySelector(
+            `[name="${CSS.escape(field)}"]${active.type === 'radio' ? ':checked' : ''}`,
+          )
+        : button
+          ? root.querySelector(`[data-action="${CSS.escape(button)}"]`)
+          : null;
+    if (restore && (!modal || modal.contains(restore))) {
+      restore.focus({ preventScroll: !focus });
+      if (selection && restore.setSelectionRange) restore.setSelectionRange(...selection);
+    }
+  }
+  function updateBackground(s) {
+    // Do not replace a selected file, text selection or transfer action underneath the user.
+    if (!s.dialog && !s.draft && !s.request && !s.signed && !s.pending) draw();
+  }
+  function closeDialog(s) {
+    const opener = s.dialog;
+    s.dialog = null;
+    s.dialogError = '';
+    draw(`[data-action="open-${opener}"]`);
   }
   async function task(label, fn, focus = '') {
     const s = session;
     if (!s || s.pending) return;
-    // A close, address switch or paused scan invalidates every outstanding UI update.
+    // Closing or switching the active account invalidates outstanding action results.
     const token = ++version;
     const current = () => token === version && s === session;
     s.pending = label;
     s.message = '';
-    s.error = '';
+    s.error = s.dialogError = '';
     draw();
     try {
       await fn(s, current);
     } catch (err) {
-      if (current()) s.error = errorText(err);
+      if (current()) s[s.dialog ? 'dialogError' : 'error'] = errorText(err, s.dialog);
     } finally {
       if (current()) {
         s.pending = '';
-        s.scanning = false;
-        draw(s.error ? '' : focus);
+        draw(s.error || s.dialogError ? '' : focus);
       }
     }
   }
   function report(err) {
     if (!session) return;
-    session.error = errorText(err);
+    session[session.dialog ? 'dialogError' : 'error'] = errorText(err, session.dialog);
     draw();
   }
   function newTransfer(s) {
@@ -185,84 +292,203 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
     s.sendHash = '';
     s.receipt = '';
   }
-  async function balances(s, current) {
+  async function readTokens(s, assets, current) {
     const client = publicClient();
-    const result = await readBalances(client, s.address);
-    if (!current()) return;
-    const common = result.balances.map((a) => ({ ...a, kind: a.contract ? 1 : 0, tokenId: '0' }));
-    const extra = s.record.assets.filter(
-      (a) =>
-        a.kind !== 1 || !common.some((c) => c.contract?.toLowerCase() === a.contract.toLowerCase()),
-    );
-    const other = [];
-    for (let i = 0; i < extra.length && current(); i += 4) {
-      other.push(
-        ...(await Promise.all(
-          extra.slice(i, i + 4).map(async (a) => {
-            try {
-              return await readAsset(client, s.address, a);
-            } catch (err) {
-              return { ...a, balance: null, error: errorText(err) };
-            }
-          }),
-        )),
+    for (let i = 0; i < assets.length && current(); i += 4) {
+      const batch = await Promise.all(
+        assets.slice(i, i + 4).map(async (asset) => {
+          try {
+            return await readAsset(client, s.address, asset);
+          } catch {
+            return { ...asset, balance: null };
+          }
+        }),
       );
+      if (!current()) return;
+      s.rows = mergeBalances(s.rows, batch);
+      updateBalanceWarning(s);
+      updateBackground(s);
     }
-    if (current()) s.rows = [...common, ...other];
   }
-  async function scanSlice(s, from, current) {
-    const result = await scanReceived(publicClient(), s.address, from);
-    if (!current()) return null;
+  async function discover(s, current, signal) {
     const record = s.record,
-      count = record.assets.length;
-    record.assets = mergeAssets(record.assets, result.assets);
-    record.cursor = result.nextBlock.toString();
-    s.scanNote = result.complete
-      ? 'Caught up to the latest finalized block.'
-      : `Next block · ${record.cursor}`;
-    persist();
-    return { complete: result.complete, added: count !== record.assets.length };
-  }
-  async function refresh(s, current) {
-    const client = publicClient();
-    s.verified = null;
-    s.absent = false;
-    if (OFFICIAL_DEPLOYMENT) {
+      client = publicClient();
+    s.discovery = 'searching';
+    updateBackground(s);
+    async function accept(found) {
+      if (!current() || !found.length) return;
+      const present = new Set((s.rows || []).map(assetId));
+      const incoming = mergeAssets([], found).filter((a) => !present.has(assetId(a)));
+      if (!incoming.length) return;
+      record.assets = mergeAssets(record.assets, incoming);
+      persist();
+      await readTokens(s, incoming, current);
+    }
+    // An index can enumerate all historical holdings in a few pages. RPC contracts
+    // remain authoritative for every displayed balance, even for indexed tokens.
+    let indexed = false;
+    if (NETWORK.id === 11155111) {
       try {
-        const code = await client.getCode({ address: s.address });
-        if (!current()) return;
-        if (!code || code === '0x') s.absent = true;
-        else {
-          const info = await inspectVault(client, s.address);
+        for await (const page of indexedHoldings(s.address, signal)) {
           if (!current()) return;
-          if (s.mode === 'owner' && !sameKeys(getKeys(), info))
-            throw new Error('These signing keys do not match this vault.');
-          s.verified = info;
-          s.record = remember(s.address);
+          await accept(page);
         }
-      } catch (err) {
-        if (!current()) return;
-        if (s.mode === 'owner') throw err;
-        s.message = 'BrainPQ verification unavailable. Showing read-only balances.';
+        indexed = true;
+      } catch {
+        /* Continue from the durable log cursor when the index is unavailable. */
       }
     }
-    if (s.mode === 'owner' && !s.verified) return;
-    s.scanStart ||=
-      s.record.startBlock || (s.verified ? String(OFFICIAL_DEPLOYMENT.fromBlock ?? '') : '');
-    await balances(s, current);
     if (!current()) return;
-    const from = s.record.cursor ?? s.scanStart;
-    if (from !== '') {
-      // Discovery is optional. Keep the balances if a provider rejects historical logs.
-      try {
-        const slice = await scanSlice(s, BigInt(from), current);
-        if (slice?.added && current()) await balances(s, current);
-      } catch (err) {
-        if (current()) s.scanNote = errorText(err);
+    try {
+      const tip = (await client.getBlock({ blockTag: 'finalized' })).number;
+      const floor = BigInt(record.startBlock || (s.verified ? OFFICIAL_DEPLOYMENT.fromBlock : 0));
+      // Supplement the index with recent finalized receipts. Without it, continue older
+      // ranges in paced bursts, saving only fully processed ranges.
+      while (current()) {
+        let ranges = 0;
+        while (current() && ranges++ < 4) {
+          const range = nextHistoryRange(record, floor, tip);
+          if (!range || (indexed && range.older)) {
+            s.discovery = 'complete';
+            updateBackground(s);
+            return;
+          }
+          let from = range.from;
+          const until =
+            range.older || range.first ? range.to : from + 1999n < tip ? from + 1999n : tip;
+          while (current() && from <= until) {
+            const result = await scanReceived(client, s.address, from, until);
+            if (!current()) return;
+            await accept(result.assets);
+            from = result.nextBlock;
+          }
+          if (!current()) return;
+          if (range.first || range.older) record.before = String(range.from);
+          if (!range.older) record.head = String(until + 1n);
+          persist();
+        }
+        if (!current()) return;
+        s.discovery = indexed ? 'complete' : 'partial';
+        updateBackground(s);
+        if (indexed) return;
+        await new Promise((resolve) => {
+          const finish = () => {
+            clearTimeout(timer);
+            signal.removeEventListener('abort', finish);
+            resolve();
+          };
+          const timer = setTimeout(finish, 15_000);
+          signal.addEventListener('abort', finish, { once: true });
+        });
+        if (document.hidden) return;
+      }
+    } catch {
+      if (current()) {
+        s.discovery = indexed ? 'complete' : 'partial';
+        updateBackground(s);
       }
     }
   }
-  const check = () => task('Checking Ethereum…', refresh);
+  async function check() {
+    const s = session;
+    if (!s?.address || s.mismatch) return;
+    s.lookup?.abort();
+    const ctl = new AbortController();
+    s.lookup = ctl;
+    const current = () => session === s && s.lookup === ctl && !ctl.signal.aborted;
+    const client = publicClient();
+    s.connectionError = '';
+    const wasVerified = !!s.verified;
+    s.loading = true;
+    s.discovery = 'idle';
+    s.absent = false;
+    s.checkingVerification = true;
+    updateBackground(s);
+
+    const verify = async () => {
+      if (!OFFICIAL_DEPLOYMENT) return;
+      const code = await client.getCode({ address: s.address });
+      if (!current()) return;
+      if (!code || code === '0x') {
+        s.absent = true;
+        s.verified = null;
+        return;
+      }
+      const info = await inspectVault(client, s.address);
+      if (!current()) return;
+      if (s.mode === 'owner' && !sameKeys(getKeys(), info)) {
+        s.verified = null;
+        s.mismatch = true;
+        return;
+      }
+      s.verified = info;
+      s.record = remember(s.address);
+    };
+    const load = async () => {
+      const result = await readBalances(client, s.address);
+      if (!current()) return;
+      const common = result.balances.map((a) => ({ ...a, kind: a.contract ? 1 : 0, tokenId: '0' }));
+      if (common.every((a) => a.balance == null)) throw new Error('Balances unavailable');
+      const extras = s.record.assets.filter((a) => !common.some((c) => assetId(c) === assetId(a)));
+      s.rows = mergeBalances(s.rows, common);
+      updateBalanceWarning(s);
+      s.loading = false;
+      updateBackground(s);
+      await readTokens(s, extras, current);
+    };
+    let balanceFailed = false;
+    if (s.mode === 'watch') {
+      const [identity, balances] = await Promise.allSettled([verify(), load()]);
+      if (!current()) return;
+      balanceFailed = balances.status === 'rejected';
+      if (identity.status === 'rejected') {
+        s.verified = null;
+        if (wasVerified)
+          s.connectionError = `We couldn’t verify this vault on ${NETWORK.name}. Retry before preparing a transfer.`;
+      }
+    } else {
+      try {
+        await verify();
+      } catch (err) {
+        if (!current()) return;
+        s.verified = null;
+        const integrity =
+          /differs from the release|does not belong to the official factory|vault addresses differ/i.test(
+            err?.message || '',
+          );
+        s.connectionError = integrity
+          ? 'The contract at this address could not be verified against the release. Check the address before using this vault.'
+          : connectionMessage();
+        balanceFailed = !!s.rows;
+      }
+      if (current() && s.verified) {
+        try {
+          await load();
+        } catch {
+          balanceFailed = true;
+        }
+      }
+    }
+    if (!current()) return;
+    if (balanceFailed) {
+      s.connectionError ||= connectionMessage();
+      if (s.rows) {
+        s.rows = s.rows.map((row) => ({ ...row, stale: row.balance != null }));
+        s.connectionError += ' Showing previously checked balances.';
+      }
+    }
+    s.checkingVerification = false;
+    s.loading = false;
+    updateBackground(s);
+    if (!s.connectionError && (s.mode === 'watch' || s.verified))
+      void discover(s, current, ctl.signal);
+  }
+  window.addEventListener('online', () => {
+    if (session?.connectionError && !session.pending) void check();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && session?.discovery === 'partial' && !session.pending) void check();
+  });
   function openKeys(expectedAddress = '') {
     const keys = getKeys();
     if (!keys) throw new Error('Unlock your signing keys first.');
@@ -307,7 +533,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
     s.receipt = receipt.status;
     if (receipt.status !== 'success') throw new Error('The transfer reverted on Ethereum.');
     s.message = 'Transfer confirmed on Ethereum.';
-    await balances(s, current);
+    await check();
   }
   async function transact(s, current, create) {
     if (transacting) throw new Error('A wallet transaction is already in progress.');
@@ -339,7 +565,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
         s.createHash = result.hash;
         s.record = remember(result.address, result.blockNumber.toString());
         s.message = 'Vault creation confirmed.';
-        await refresh(s, current);
+        await check();
       } else {
         validSigned(s, s.signed);
         const hash = await submitWithdrawal(publicClient(), provider, s.signed);
@@ -361,19 +587,19 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
       onExit();
       return;
     }
-    if (name === 'pause') {
-      if (!s.scanning) return;
-      ++version;
-      s.pending = '';
-      s.scanning = false;
-      s.message = 'Scan paused. Completed blocks are saved.';
+    if (s.pending) return;
+    s.message = s.error = s.dialogError = '';
+    if (['open-asset', 'open-files', 'open-watch'].includes(name)) {
+      s.dialog = name.slice(5);
       draw();
       return;
     }
-    if (s.pending) return;
-    s.message = '';
-    s.error = '';
+    if (name === 'close-dialog') return closeDialog(s);
     switch (name) {
+      case 'switch-watch':
+        return openWatch(el.dataset.address);
+      case 'retry':
+        return check();
       case 'unlock':
         if (s.verified) onUnlock(s.address);
         break;
@@ -399,7 +625,8 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
         return task('Creating your vault…', (s, current) => transact(s, current, true));
       case 'send': {
         const asset = s.rows?.[Number(el.dataset.row)];
-        if (!s.verified || !asset || !(asset.balance > 0n)) return;
+        if (!s.verified || s.checkingVerification || !asset || asset.stale || !(asset.balance > 0n))
+          return;
         s.draft = { asset, recipient: '', amount: asset.kind === 2 ? '1' : '' };
         draw('[name="recipient"]');
         break;
@@ -447,16 +674,6 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
       report(err);
     }
   });
-  root.addEventListener(
-    'toggle',
-    ({ target }) => {
-      const key = target.dataset.section;
-      if (!session || !key || !root.contains(target)) return;
-      if (target.open) session.openSections.add(key);
-      else session.openSections.delete(key);
-    },
-    true,
-  );
   root.addEventListener('input', ({ target }) => {
     if (!session) return;
     const { name, value } = target;
@@ -466,12 +683,11 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
   });
   root.addEventListener('change', ({ target }) => {
     if (!session || session.pending) return;
-    if (target.name === 'switch-address') openWatch(target.value);
     if (target.name === 'asset-kind') {
       session.asset.kind = Number(target.value);
       session.asset.id = '';
-      session.openSections.add('asset');
-      draw('[name="asset-kind"]');
+      session.dialogError = '';
+      draw('[name="asset-kind"]:checked');
     }
   });
   root.addEventListener('submit', (event) => {
@@ -501,34 +717,23 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
         case 'asset': {
           const a = s.asset;
           const desc = manualAsset(a.kind, a.contract.trim(), a.kind === 1 ? '0' : a.id);
-          s.record.assets = mergeAssets(s.record.assets, [desc]);
-          s.asset = blankAsset();
-          s.openSections.delete('asset');
-          persist();
-          return task('Reading balances…', balances);
-        }
-        case 'scan': {
-          const fromBlock = s.record.cursor ?? (s.scanStart || null);
-          const recent = form.elements.range?.value !== 'full';
-          s.scanning = true;
-          s.openSections.add('scan');
-          return task('Scanning received transfers…', async (s, current) => {
-            let from = 0n;
-            if (fromBlock !== null) from = BigInt(fromBlock);
-            else if (recent) {
-              const tip = await publicClient().getBlockNumber();
-              from = tip > 50000n ? tip - 50000n : 0n;
-            }
-            while (current()) {
-              const slice = await scanSlice(s, from, current);
-              if (!slice || !current()) return;
-              if (slice.complete) break;
-              from = BigInt(s.record.cursor);
-              s.pending = `Scanning from block ${from}…`;
-              draw();
-            }
-            await balances(s, current);
-          });
+          return task(
+            'Checking token…',
+            async (s, current) => {
+              const row = await readAsset(publicClient(), s.address, desc);
+              if (!current()) return;
+              s.record.assets = mergeAssets(s.record.assets, [desc]);
+              s.rows = mergeAssets(s.rows || [], [row]);
+              s.asset = blankAsset();
+              s.dialog = null;
+              s.message =
+                row.balance === 0n
+                  ? 'Token saved. This address currently holds none.'
+                  : 'Token added to this portfolio.';
+              persist();
+            },
+            '[data-action="open-asset"]',
+          );
         }
         case 'unsigned':
         case 'signed': {
@@ -551,6 +756,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
                 validSigned(s, pkg);
                 s.signed = pkg;
               }
+              s.dialog = null;
             },
             '.ws-transfer h2',
           );

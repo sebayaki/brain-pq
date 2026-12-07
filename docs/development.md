@@ -47,7 +47,7 @@ npm run build
 
 Open `dist/index.html` directly or serve it as a static page. The bundle embeds the worker, CSS, SVG artwork and third-party licenses. **Offline copy** saves the same self-contained HTML. Check its SHA-256 against `dist/SHA256SUMS.txt` after downloading it.
 
-Key recovery works offline. The testnet client reads Sepolia balances through public RPCs. Creation and transfers use the factory identified by the bundled, verified [Sepolia deployment record](../web/src/deployment.json). The [deployment guide](deploy-sepolia.md) explains how to verify the record from receipts and compiler artifacts.
+Key recovery works offline. The testnet client reads Sepolia balances through public RPCs. Token discovery runs in the background and queries the public Sepolia Blockscout index. The browser verifies holdings against token contracts. Creation and transfers use the factory identified by the bundled, verified [Sepolia deployment record](../web/src/deployment.json). The [deployment guide](deploy-sepolia.md) explains how to verify the record from receipts and compiler artifacts.
 
 ### Sepolia transfer workflow
 

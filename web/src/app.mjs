@@ -48,6 +48,7 @@ function notify(message) {
 function entryError(message = '') {
   $('entry-error').textContent = message;
   $('entry-error').hidden = !message;
+  if (!message) $('watch-address').removeAttribute('aria-invalid');
 }
 function selectMethod(watch) {
   entryError();
@@ -124,9 +125,11 @@ $('watch-form').addEventListener('submit', (event) => {
     showVault(() => workspace.openWatch(address));
   } catch (error) {
     entryError(error.message);
+    field.setAttribute('aria-invalid', 'true');
     field.focus();
   }
 });
+$('watch-address').addEventListener('input', () => entryError());
 $('saved').addEventListener('click', () => {
   if (workspace.hasSaved()) showVault(() => workspace.openSaved());
 });
@@ -159,7 +162,6 @@ function lock() {
   form.reset();
   setVisible(false);
   updateEstimate();
-  output.replaceChildren();
   output.hidden = true;
   form.hidden = false;
 }
@@ -173,7 +175,7 @@ function showProgress(stage = 'stretch', fraction = 0) {
   const percent = stage === 'stretch' ? Math.floor(fraction * 82) : stage === 'slh' ? 83 : 98;
   const progress = output.querySelector('progress');
   progress.value = percent;
-  const current = output.querySelector('[data-stage]');
+  const current = $('progress-stage');
   if (current.textContent !== label) current.textContent = label;
 }
 output.addEventListener('click', (e) => {
@@ -195,6 +197,12 @@ function signDigest(digest) {
       reject(e);
     }
   });
+}
+function restoreEntry(message) {
+  if ($('home').hidden) goHome();
+  else lock();
+  entryError(message);
+  pass.focus();
 }
 function startWorker() {
   workerURL = URL.createObjectURL(
@@ -223,35 +231,36 @@ form.addEventListener('submit', (e) => {
         keys = { slhKey, mlKey, slhKeyHash, mlKeyHash };
         showVault(() => workspace.openKeys(expectedAddress));
       } else if (data.type === 'error') {
-        goHome();
-        notify(data.message);
+        restoreEntry(data.message);
       }
     };
     active.onerror = () => {
       if (active === worker) {
-        goHome();
-        notify('The signing worker stopped. Re-enter your inputs to retry.');
+        restoreEntry('Key recovery stopped. Re-enter your inputs to try again.');
       }
     };
     entryError();
-    output.innerHTML =
-      '<div class="progress-state"><h3>Opening your vault</h3><p data-stage>Stretching passphrase</p><progress max="100" value="0" aria-label="Key derivation progress"></progress><button data-lock type="button" class="secondary">Cancel</button></div>';
     output.hidden = false;
     form.hidden = true;
+    showProgress();
+    output.querySelector('h3').focus({ preventScroll: true });
     active.postMessage({ type: 'derive', id: ++seq, passphrase: pass.value, email: email.value });
     form.reset();
     setVisible(false);
     updateEstimate();
   } catch (err) {
-    lock();
-    notify(err.message);
+    restoreEntry(err.message);
   }
 });
 window.addEventListener('pagehide', home);
 const guide = $('guide');
 $('guide-close').addEventListener('click', () => guide.close());
 guide.addEventListener('click', (e) => {
-  if (e.target === guide) guide.close();
+  if (e.target === guide) {
+    const r = guide.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+      guide.close();
+  }
 });
 document.addEventListener('click', (e) => {
   const action = e.target.closest('[data-action]')?.dataset.action;
