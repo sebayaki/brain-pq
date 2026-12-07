@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 218" role="img" aria-labelledby="title desc">
+  <title id="title">Two signatures authorize one withdrawal</title>
+  <desc id="desc">The hash-based SLH-DSA signature and lattice-based ML-DSA signature feed separate inputs to an AND gate. The vault can release a withdrawal only when both signatures verify.</desc>
+
+  <g fill="#20261f" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="15" font-weight="600" text-anchor="middle">
+    <text x="94" y="19">SLH-DSA</text>
+    <text x="366" y="19">ML-DSA</text>
+  </g>
+
+  <!-- Four leaves, two branches and a single hash-tree root. -->
+  <g fill="none" stroke="#15533c" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7">
+    <path d="m53 46 14 24 14-24m26 0 14 24 14-24M67 70l27 27 27-27"/>
+  </g>
+  <g fill="#f7f6f0" stroke="#15533c" stroke-width="1.65">
+    <circle cx="53" cy="46" r="4.5"/>
+    <circle cx="81" cy="46" r="4.5"/>
+    <circle cx="107" cy="46" r="4.5"/>
+    <circle cx="135" cy="46" r="4.5"/>
+    <circle cx="67" cy="70" r="4" fill="#bded87"/>
+    <circle cx="121" cy="70" r="4" fill="#bded87"/>
+  </g>
+
+  <!-- Two lattice basis vectors generate the oblique grid. -->
+  <g fill="none" stroke="#15533c" stroke-width="1.45" stroke-linejoin="round">
+    <path d="m366 37 42 30-42 30-42-30z" fill="#edf1e5"/>
+    <path d="m352 47 42 30m-56-20 42 30m0-40-42 30m56-20-42 30"/>
+  </g>
+  <g fill="#15533c">
+    <circle cx="366" cy="37" r="2.6"/><circle cx="380" cy="47" r="2.6"/><circle cx="394" cy="57" r="2.6"/><circle cx="408" cy="67" r="2.6"/>
+    <circle cx="352" cy="47" r="2.6"/><circle cx="366" cy="57" r="2.6"/><circle cx="380" cy="67" r="2.6"/><circle cx="394" cy="77" r="2.6"/>
+    <circle cx="338" cy="57" r="2.6"/><circle cx="352" cy="67" r="2.6"/><circle cx="366" cy="77" r="2.6"/><circle cx="380" cy="87" r="2.6"/>
+    <circle cx="324" cy="67" r="2.6"/><circle cx="338" cy="77" r="2.6"/><circle cx="352" cy="87" r="2.6"/>
+  </g>
+
+  <!-- Both inputs enter the flat edge of a downward-facing AND gate. -->
+  <g fill="none" stroke="#15533c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M94 97v14q0 8 8 8h110q5 0 5 5v10m149-37v14q0 8-8 8H248q-5 0-5 5v10"/>
+    <circle cx="94" cy="97" r="4.3" fill="#15533c"/>
+    <circle cx="366" cy="97" r="4.3" fill="#15533c"/>
+    <path d="M203 134h54v5a27 27 0 0 1-54 0z" fill="#bded87"/>
+    <path d="M230 166v15m-4.5-4.5 4.5 4.5 4.5-4.5"/>
+  </g>
+  <text x="230" y="153" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="700" fill="#20261f">AND</text>
+
+  <g transform="translate(158 190)" fill="none" stroke="#20261f" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="1" y="1" width="17" height="17" rx="3"/>
+    <circle cx="9.5" cy="9.5" r="3.1"/>
+    <path d="M5 18v2m9-2v2m-4.5-12v1.6m-8-3h1.5m-1.5 6h1.5"/>
+  </g>
+  <text x="185" y="204" fill="#20261f" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600">Vault withdrawal</text>
+</svg>

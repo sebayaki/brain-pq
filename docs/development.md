@@ -45,10 +45,14 @@ npm test
 npm run build
 ```
 
-Open `dist/index.html` directly or serve it as a static page. The bundle includes the worker, CSS, images and third-party licenses. No CDN or backend is required. `dist/SHA256SUMS.txt` covers the exact bytes served and downloaded by the console. A reproducible build requires the same source, asset files and package lock.
+Open `dist/index.html` directly or serve it as a static page. The bundle embeds the worker, CSS, SVG artwork and third-party licenses. **Offline copy** saves the same self-contained HTML. Check its SHA-256 against `dist/SHA256SUMS.txt` after downloading it.
 
-The **Key generation** screen works with networking disabled. In **Withdraw**, enter the vault address, recipient, asset type, amount, nonce and expiry. Read the decoded instruction before signing and saving the JSON. A connected device can import and verify it without receiving the passphrase. Public RPC calls begin when reading assets or interacting with the chain. Each submitted transaction also requires confirmation from the selected gas payer's wallet.
+Key recovery works offline. Watching a public address reads its balances through public Ethereum RPCs. The repository ships with an empty official deployment manifest. A release identifying the verified factory and verifier contracts enables mainnet vault creation and transfers.
 
-The repository ships without an official deployment manifest. The UI exposes read-only watchlists and offline signing in this state. Once a canonical deployment is published, its verified release manifest enables prediction, creation and broadcast.
+### Transfer workflow after deployment
 
-The strength estimate is a local heuristic. See the [derivation profile](derivation.md) for normalization, KDF parameters and interoperability vectors. The license notices are available in the client's protocol guide.
+1. Open a deployed BrainPQ vault on a connected device. Choose a holding, enter the recipient and amount, and review the transfer. The client reads the current nonce from the vault and gives the request a one-hour lifetime.
+2. To sign offline, export the unsigned request and open it in the offline client with the vault's keys unlocked. Review the vault, asset, recipient and amount before creating the two signatures.
+3. Bring the signed file to the connected client for relay. It checks the signatures, vault ownership, current nonce and expiry before requesting the gas payer's wallet confirmation. If the request has expired or another withdrawal advanced the nonce, prepare a new request on the connected device.
+
+The strength estimate is a local heuristic. The [derivation profile](derivation.md) specifies normalization, KDF parameters and interoperability vectors.

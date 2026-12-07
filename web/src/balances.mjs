@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BUSL-1.1
 
-const assets = [
+export const MAINNET_ASSETS = [
   { symbol: 'ETH', decimals: 18, contract: null },
   { symbol: 'USDC', decimals: 6, contract: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48' },
   { symbol: 'USDT', decimals: 6, contract: '0xdac17f958d2ee523a2206206994597c13d831ec7' },
@@ -34,7 +34,7 @@ export async function readMainnetBalances(provider, address) {
 
   // balanceOf(address) takes one left-padded ABI word.
   const data = '0x70a08231' + address.slice(2).toLowerCase().padStart(64, '0');
-  const balances = await Promise.all(assets.map(async (asset) => {
+  const balances = await Promise.all(MAINNET_ASSETS.map(async (asset) => {
     try {
       const result = asset.contract === null
         ? await provider.request({ method: 'eth_getBalance', params: [address, block] })

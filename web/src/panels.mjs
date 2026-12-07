@@ -1,159 +1,231 @@
 // SPDX-License-Identifier: BUSL-1.1
 import { formatUnits } from 'viem';
+import { MAINNET_ASSETS } from './balances.mjs';
+import { describeTransferAmount } from './transfer-request.mjs';
+import { icon } from './icons.mjs';
 
-const titles = ['ETH', 'ERC-20', 'ERC-721', 'ERC-1155'];
-export const assetTitle = (kind) => titles[kind] ?? 'Asset';
-
-export function escapeText(value) {
-  return String(value ?? '').replace(
+const kinds = ['ETH', 'ERC-20', 'ERC-721', 'ERC-1155'];
+const e = (value) =>
+  String(value ?? '').replace(
     /[&<>"']/g,
-    (c) =>
-      ({
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        '"': '&quot;',
-        "'": '&#39;',
-      })[c],
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
+const short = (address) => `${address.slice(0, 8)}…${address.slice(-6)}`;
+const action = (label, name, primary = false) =>
+  `<button type="button" class="ws-${primary ? 'primary' : 'secondary'}" data-action="${name}">${label}</button>`;
+const submit = (label) => `<button class="ws-primary" type="submit">${label}</button>`;
+const note = (text) => `<p class="ws-note">${text}</p>`;
+const field = (label, name, value, attrs) =>
+  `<label class="ws-field"><span>${e(label)}</span><input name="${name}" value="${e(value)}" ${attrs} required></label>`;
+const addressAttrs =
+  'maxlength="42" minlength="42" placeholder="0x…" spellcheck="false" autocomplete="off" autocapitalize="off"';
+const integerAttrs = 'inputmode="numeric" pattern="[0-9]+"';
+const row = (label, value) => `<div><dt>${label}</dt><dd class="ws-mono">${e(value)}</dd></div>`;
+const more = (id, title, content, state) =>
+  `<details class="ws-details" data-section="${id}"${state.openSections.has(id) ? ' open' : ''}><summary>${title}</summary>${content}</details>`;
+const fileForm = (type, label) =>
+  `<form data-form="${type}"><label class="ws-field"><span>${label}</span><input type="file" name="file" accept=".json,application/json" required></label>
+  <div class="ws-actions">${submit('Review file')}</div></form>`;
+const txLink = (hash) =>
+  `<a href="https://etherscan.io/tx/${e(hash)}" target="_blank" rel="noreferrer">View transaction ↗</a>`;
+
+function keyDetails(s) {
+  return more(
+    'keys',
+    'Public key fingerprints',
+    `<dl class="ws-list">${row('SLH-DSA', s.keys.slhKeyHash)}${row('ML-DSA', s.keys.mlKeyHash)}</dl>`,
+    s,
   );
 }
 
-export function shortAddress(address) {
-  return address ? `${address.slice(0, 8)}…${address.slice(-6)}` : '';
-}
-const e = escapeText;
-
-function button(text, action, secondary = false, disabled = false) {
-  return `<button type="button" class="ws-${secondary ? 'secondary' : 'primary'}" data-action="${action}"${disabled ? ' disabled' : ''}>${text}</button>`;
-}
-function submit(text, secondary = false) {
-  return `<button type="submit" class="ws-${secondary ? 'secondary' : 'primary'}">${text}</button>`;
-}
-function field(label, name, value = '', extra = '', type = 'text') {
-  return `<label class="ws-field"><span>${label}</span><input type="${type}" name="${name}" value="${e(value)}" ${extra}></label>`;
-}
-function selectKind(name, kind, native) {
-  return `<label class="ws-field"><span>Asset type</span><select name="${name}">${titles
-    .map((label, i) =>
-      !native && i === 0
-        ? ''
-        : `<option value="${i}"${Number(kind) === i ? ' selected' : ''}>${label}</option>`,
-    )
-    .join('')}</select></label>`;
-}
-const addressAttrs =
-  'required minlength="42" maxlength="42" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="0x…"';
-const numberAttrs = 'required inputmode="numeric" pattern="[0-9]+" autocomplete="off"';
-const note = (text) => `<p class="ws-note">${text}</p>`;
-const row = (label, value, mono = false) =>
-  `<div><dt>${label}</dt><dd${mono ? ' class="ws-mono"' : ''}>${e(value)}</dd></div>`;
-
-function vaultPicker(s) {
-  if (!s.watch.length) return '';
-  return `<label class="ws-field"><span>Watched address</span><select name="active-vault">${s.watch
-    .map(
-      (w) =>
-        `<option value="${e(w.address)}"${w.address === s.active ? ' selected' : ''}>${e(w.address)}</option>`,
-    )
-    .join('')}</select></label>`;
-}
-function txStatus(hash) {
-  return hash
-    ? `<p class="ws-note">Transaction <a class="ws-mono" href="https://etherscan.io/tx/${e(hash)}" target="_blank" rel="noreferrer">${e(shortAddress(hash))} ↗</a></p>`
-    : '';
-}
-function vaultPage(s) {
-  return `<header class="ws-heading"><h1>Vaults</h1><p>Create a vault with your keys or keep an address in view.</p></header>
-    <div class="ws-grid"><section class="ws-panel"><h2>Create a vault</h2>
-      <dl class="ws-list">${row('Network', 'Ethereum Mainnet')}${row('Creation fee', '0.01 ETH + network gas')}${row('Signing keys', s.keys ? 'Ready on this device' : 'Locked')}</dl>
-      ${s.predicted ? note(`Predicted address <span class="ws-mono">${e(s.predicted)}</span>`) : ''}
-      ${!s.launched ? note('Vault creation opens when the official mainnet factory is deployed.') : ''}
-      <div class="ws-actions">${s.keys ? button('Create vault', 'create', false, !s.launched) : button('Derive keys', 'keys')}</div>${txStatus(s.createHash)}
-    </section><section class="ws-panel"><h2>Watch an address</h2>
-      ${note('Saved on this device. Watching an address does not grant withdrawal access.')}
-      <form data-form="watch">${field('Ethereum address', 'watch-address', s.watchInput, addressAttrs)}
-        <div class="ws-actions">${submit('Watch address', true)}</div></form>
-    </section></div>
-    ${s.watch.length ? `<section class="ws-panel"><h2>Your watchlist</h2>${vaultPicker(s)}<div class="ws-actions">${button('View assets', 'assets')}${button('Remove address', 'remove', true)}</div></section>` : ''}`;
-}
-
-function assetsPage(s) {
-  if (!s.active)
-    return `<header class="ws-heading"><h1>Assets</h1><p>Balances and collectibles held at a watched address.</p></header>
-    <section class="ws-panel"><h2>Choose an address</h2>${note('Add a public Ethereum address to read its balances.')} ${button('Watch an address', 'vault')}</section>`;
-  const rows = (s.rows ?? [])
-    .map((asset) => {
-      const value =
-        asset.balance === null
-          ? 'Unavailable'
-          : asset.decimals == null
-            ? `${asset.balance} base units`
-            : formatUnits(asset.balance, asset.decimals);
-      const label = asset.symbol || assetTitle(asset.kind);
-      const id = Number(asset.kind) >= 2 ? ` · #${e(asset.tokenId)}` : '';
-      return `<li><div><strong>${e(label)}${id}</strong>${asset.contract ? `<small class="ws-mono" title="${e(asset.contract)}">${e(shortAddress(asset.contract))}</small>` : ''}</div><span class="ws-mono" title="${e(asset.error ?? '')}">${e(value)}</span></li>`;
-    })
-    .join('');
-  return `<header class="ws-heading"><h1>Assets</h1><p>Read balances and discover tokens received on Ethereum.</p></header>
-    <section class="ws-panel">${vaultPicker(s)}<div class="ws-actions">${button('Refresh balances', 'refresh')}${button('Prepare withdrawal', 'withdraw', true)}</div>
-    ${s.block ? note(`Common balances at block ${e(s.block)}.`) : ''}
-    ${rows ? `<ul class="ws-assets">${rows}</ul>` : note('Refresh to read ETH, USDC, USDT, DAI and saved assets from a public RPC.')}</section>
-    <div class="ws-grid"><section class="ws-panel"><h2>Discover transfers</h2>
-    ${note('Scan incoming transfer events in batches. Progress is saved on this device.')}
-    <form data-form="scan">${field('Start block', 'scan-start', s.cursor ?? s.scanStart, numberAttrs + (s.cursor != null ? ' readonly' : ' placeholder="Vault creation block"'))}
-    <div class="ws-actions">${s.pending.startsWith('Scanning incoming transfer events') ? button('Pause scan', 'stop-scan', true) : submit(s.cursor == null ? 'Scan transfers' : 'Resume scan', true)}</div></form>
-    ${s.scanMessage ? note(e(s.scanMessage)) : ''}</section>
-    <section class="ws-panel"><h2>Add an asset</h2><form data-form="asset">
-    ${selectKind('asset-kind', s.asset.kind, false)}${field('Token contract', 'asset-contract', s.asset.contract, addressAttrs)}
-    ${s.asset.kind >= 2 ? field('Token ID', 'asset-id', s.asset.id, numberAttrs) : ''}
-    <div class="ws-actions">${submit('Add asset', true)}</div></form></section></div>`;
-}
-
-function withdrawalSummary(pkg) {
-  const w = pkg.withdrawal;
-  const amount =
-    w.kind === 0
-      ? formatUnits(BigInt(w.amount), 18) + ' ETH'
-      : w.amount + (w.kind === 1 ? ' base units' : ' unit(s)');
-  const expiry = BigInt(w.deadline);
-  const date = expiry <= 8640000000000n ? new Date(Number(expiry) * 1000).toISOString() : '';
-  return `<dl class="ws-list">${row('Network', 'Ethereum Mainnet · 1')}${row('Vault', pkg.vault, true)}${row('Asset', assetTitle(w.kind))}
-  ${w.kind !== 0 ? row('Token contract', w.token, true) : ''}${w.kind >= 2 ? row('Token ID', w.tokenId, true) : ''}${row('Amount', amount, true)}
-  ${row('Recipient', w.recipient, true)}${row('Nonce', w.nonce, true)}${row('Expiry', date ? `${date} (${w.deadline})` : w.deadline, true)}
-  ${row('Signing digest', pkg.digest, true)}</dl>`;
-}
-
-function withdrawPage(s) {
-  const f = s.draft;
-  if (s.review || s.signed) {
-    const p = s.signed ?? s.review;
-    return `<header class="ws-heading"><h1>${s.signed ? 'Signed withdrawal' : 'Review withdrawal'}</h1><p>Confirm the vault, asset and recipient before continuing.</p></header>
-    <section class="ws-panel">${withdrawalSummary(p)}
-    ${
-      s.signed
-        ? `${note('Anyone holding this signed file can submit this exact withdrawal until it expires.')}${!s.launched ? note('Broadcast opens after the official mainnet factory deployment.') : ''}
-      <div class="ws-actions">${button('Save signed file', 'export')}${button('Broadcast', 'broadcast', true, !s.launched || !!s.sendHash)}${button('Start over', 'edit', true)}</div>${txStatus(s.sendHash)}`
-        : `${note('Offline review uses the address and nonce you entered. Confirm them against your vault before signing.')}
-      <div class="ws-actions">${s.keys ? button('Sign with both keys', 'sign') : button('Derive keys', 'keys')}${button('Edit withdrawal', 'edit', true)}</div>`
-    }
-    </section>`;
+function identityPanel(s) {
+  const owner = s.mode === 'owner';
+  const title = s.verified
+    ? owner
+      ? 'Your vault'
+      : 'Watched vault'
+    : owner
+      ? 'Your keys are ready'
+      : 'Watched address';
+  const heading = `<header class="ws-heading"><h1 tabindex="-1">${title}</h1>${action(owner ? 'Lock &amp; close' : 'Close', 'exit')}</header>`;
+  if (!s.address || s.mismatch) {
+    const body = s.mismatch
+      ? 'These keys belong to a different vault. Close this session and check your passphrase and email salt.'
+      : 'Your two keys are ready on this device. Vault creation will open when the official Ethereum factory launches.';
+    return `${heading}<section class="ws-panel"><h2>${s.mismatch ? 'Vault mismatch' : 'Mainnet launch pending'}</h2>${note(body)}${keyDetails(s)}</section>`;
   }
-  return `<header class="ws-heading"><h1>Withdraw</h1><p>Authorize a transfer with both keys, or open a signed file.</p></header>
-  <div class="ws-grid"><section class="ws-panel"><h2>Prepare a withdrawal</h2><form data-form="prepare">
-  ${field('Vault address', 'vault', f.vault, addressAttrs)}
-  ${selectKind('kind', f.kind, true)}${f.kind !== 0 ? field('Token contract', 'token', f.token, addressAttrs) : ''}
-  ${f.kind >= 2 ? field('Token ID', 'tokenId', f.tokenId, numberAttrs) : ''}
-  ${f.kind === 2 ? '' : field(f.kind === 0 ? 'Amount in ETH' : f.kind === 1 ? 'Amount in base units' : 'Units', 'amount', f.amount, f.kind === 0 ? 'required inputmode="decimal" autocomplete="off" placeholder="0.00"' : numberAttrs)}
-  ${field('Recipient', 'recipient', f.recipient, addressAttrs)}
-  <div class="ws-fields-pair">${field('Vault nonce', 'nonce', f.nonce, numberAttrs)}${field('Expiry · local time', 'deadline', f.deadline, 'required', 'datetime-local')}</div>
-  <div class="ws-actions">${submit('Review withdrawal')}${button('Read vault nonce', 'nonce', true, !s.launched)}</div></form>
-  </section><section class="ws-panel"><h2>Open a signed file</h2>${note('Review a withdrawal prepared on an offline device. Broadcasting requires a gas-paying Ethereum account.')}
-  <form data-form="import"><label class="ws-field"><span>Withdrawal file</span><input type="file" name="signed-file" accept=".json,application/json" required></label>
-  <div class="ws-actions">${submit('Review signed file', true)}</div></form></section></div>`;
+  let detail = '',
+    controls = '';
+  if (s.verified) {
+    detail = owner
+      ? 'Both signing keys match this Ethereum vault.'
+      : 'Verified BrainPQ vault · Watch only';
+    if (!owner) controls = action('Unlock vault', 'unlock');
+  } else if (owner && s.absent) {
+    detail =
+      'Create your vault at this address before depositing. The one-time creation fee is 0.01 ETH plus network gas.';
+    controls = action('Create vault · 0.01 ETH', 'create', true);
+  } else if (owner) {
+    detail =
+      'This address is derived from your keys. Connect to Ethereum to check whether the vault exists.';
+    controls = action('Check vault', 'refresh', true);
+  } else {
+    detail = 'Read-only Ethereum balances.';
+  }
+  const address = `<div class="ws-address"><code>${e(s.address)}</code>${s.verified ? action(`${icon('copy', 16)} Copy address`, 'copy') : ''}</div>`;
+  return `${heading}<section class="ws-panel"><h2>${owner && !s.verified ? 'Predicted address' : 'Ethereum address'}</h2>
+    ${address}${note(detail)}${controls ? `<div class="ws-actions">${controls}</div>` : ''}
+    ${s.createHash ? note(txLink(s.createHash)) : ''}${owner ? keyDetails(s) : ''}</section>`;
 }
 
-export function panelMarkup(page, state) {
-  const view = page === 'vault' ? vaultPage : page === 'assets' ? assetsPage : withdrawPage;
-  const status = state.error || state.pending || state.message;
-  return `<div class="ws-page">${view(state)}<p class="ws-feedback" role="${state.error ? 'alert' : 'status'}" aria-live="polite"${!status ? ' hidden' : ''}>${e(status)}</p></div>`;
+function assetLabel(asset) {
+  return (asset.symbol || kinds[asset.kind]) + (asset.kind >= 2 ? ` #${asset.tokenId}` : '');
+}
+const currency = {
+  ETH: ['Ether', 'eth'],
+  USDC: ['USD Coin', 'dollar'],
+  USDT: ['Tether USD', 'tether'],
+  DAI: ['Dai', 'dai'],
+};
+function currencyFor(asset) {
+  const match = MAINNET_ASSETS.find(
+    ({ contract }) => asset.kind <= 1 && contract === (asset.contract?.toLowerCase() ?? null),
+  );
+  return match && currency[match.symbol];
+}
+function balance(asset) {
+  if (asset.balance == null) return 'Unavailable';
+  return asset.decimals == null
+    ? `${asset.balance} base units`
+    : formatUnits(asset.balance, asset.decimals);
+}
+
+function assetsPanel(s) {
+  const visible = (s.rows ?? []).flatMap((asset, index) => {
+    if (asset.balance === 0n) return [];
+    const send = s.verified && asset.balance > 0n && !s.draft && !s.request && !s.signed;
+    const coin = currencyFor(asset);
+    const name = coin ? coin[0] : assetLabel(asset);
+    const subtitle = coin ? asset.symbol : short(asset.contract);
+    return [
+      `<li><div class="ws-asset-name"><span class="asset-mark" aria-hidden="true">${icon(coin ? coin[1] : 'token', 20)}</span><div><strong>${e(name)}</strong><small title="${e(asset.contract || '')}">${e(subtitle)}</small></div></div>
+      <span class="ws-mono">${e(balance(asset))}</span>${send ? `<button type="button" class="ws-secondary" data-action="send" data-row="${index}">${s.mode === 'owner' ? 'Send' : 'Prepare transfer'}</button>` : ''}</li>`,
+    ];
+  });
+  const summary = visible.length
+    ? `<ul class="ws-assets">${visible.join('')}</ul>`
+    : note(
+        s.rows
+          ? 'No balances found among the assets checked.'
+          : s.pending
+            ? 'Reading balances…'
+            : 'Refresh to load balances.',
+      );
+  const a = s.asset;
+  const assetForm = `<form data-form="asset"><label class="ws-field"><span>Token standard</span><select name="asset-kind">${kinds
+    .slice(1)
+    .map(
+      (kind, i) =>
+        `<option value="${i + 1}"${a.kind === i + 1 ? ' selected' : ''}>${kind}</option>`,
+    )
+    .join('')}</select></label>
+    ${field('Contract address', 'asset-contract', a.contract, addressAttrs)}${a.kind >= 2 ? field('Token ID', 'asset-id', a.id, integerAttrs) : ''}
+    <div class="ws-actions">${submit('Add asset')}</div></form>`;
+  const scanned = s.record?.cursor;
+  const range =
+    !scanned && !s.scanStart
+      ? `<label class="ws-field"><span>Search range</span><select name="range">
+    <option value="recent">Recent transfers · about one week</option><option value="full">Entire address history</option></select></label>`
+      : '';
+  const scanForm = `<form data-form="scan">${range}
+    <div class="ws-actions">${s.scanning ? action('Pause scan', 'pause') : submit(scanned ? 'Resume scan' : 'Scan transfers')}</div></form>
+    ${s.scanNote ? note(e(s.scanNote)) : ''}`;
+  return `<section class="ws-panel"><div class="ws-panel-heading"><h2>Assets</h2>${action('Refresh', 'refresh')}</div>${summary}
+    ${more('scan', 'Find received tokens', scanForm, s)}${more('asset', 'Add a token manually', assetForm, s)}</section>`;
+}
+
+function transferPanel(s) {
+  const p = s.signed ?? s.request;
+  if (!p && !s.draft) return '';
+  let body, title;
+  if (p) {
+    const w = p.withdrawal;
+    title =
+      s.receipt === 'reverted'
+        ? 'Transfer reverted'
+        : s.receipt === 'success'
+          ? 'Transfer confirmed'
+          : s.sendHash
+            ? 'Transfer submitted'
+            : s.signed
+              ? 'Signed transfer'
+              : 'Review transfer';
+    const expiry = BigInt(w.deadline);
+    const expiryText =
+      expiry <= 8640000000000n ? new Date(Number(expiry) * 1000).toLocaleString() : w.deadline;
+    const review = `<dl class="ws-list">${row('Amount', describeTransferAmount(w))}${row('To', w.recipient)}${row('From vault', p.vault)}
+      ${w.kind !== 0 ? row('Token contract', w.token) : ''}${w.kind >= 2 ? row('Token ID', w.tokenId) : ''}${row('Expires', expiryText)}</dl>`;
+    let controls;
+    if (s.sendHash)
+      controls =
+        (s.receipt ? '' : action('Check confirmation', 'receipt')) +
+        action('Done', 'cancel-transfer');
+    else if (s.signed)
+      controls =
+        (s.verified ? action('Submit with wallet', 'broadcast', true) : '') +
+        action('Save signed file', 'export-signed', !s.verified) +
+        action('Close', 'cancel-transfer');
+    else
+      controls =
+        (s.mode === 'owner' ? action('Sign transfer', 'sign', true) : '') +
+        action('Save unsigned request', 'export-request', s.mode !== 'owner') +
+        action(s.draft ? 'Edit' : 'Close', s.draft ? 'edit' : 'cancel-transfer');
+    body = `${review}${s.sendHash ? note(txLink(s.sendHash)) : s.signed ? note('Anyone with this file can submit the transfer shown above before it expires.') : s.mode === 'watch' ? note('Open the unsigned request on your signing device, then bring the signed file back here.') : ''}
+      <div class="ws-actions">${controls}</div>`;
+  } else {
+    const { asset, amount, recipient } = s.draft;
+    title = `${s.mode === 'owner' ? 'Send' : 'Prepare transfer of'} ${e(assetLabel(asset))}`;
+    const units =
+      asset.kind === 1 && asset.decimals == null
+        ? 'Amount in base units'
+        : asset.kind === 3
+          ? 'Quantity'
+          : 'Amount';
+    body = `${note(`Available · ${e(balance(asset))} ${e(assetLabel(asset))}`)}<form data-form="prepare">
+      ${field('Recipient address', 'recipient', recipient, addressAttrs)}
+      ${asset.kind === 2 ? '' : field(units, 'amount', amount, 'inputmode="decimal" autocomplete="off" maxlength="340"')}
+      <div class="ws-actions">${submit('Review transfer')}${action('Cancel', 'cancel-transfer')}</div></form>`;
+  }
+  return `<section class="ws-panel ws-transfer" id="transfer-panel"><h2 tabindex="-1">${title}</h2>${body}</section>`;
+}
+
+export function panelMarkup(s) {
+  const status = s.error || s.pending || s.message;
+  const inventory = !s.mismatch && (s.mode === 'watch' || !!s.verified);
+  const canImportRequest = s.address && s.mode === 'owner' && !s.mismatch && !s.absent;
+  const files =
+    !s.draft && !s.request && !s.signed && (canImportRequest || s.verified)
+      ? more(
+          'files',
+          'Transfer files',
+          (canImportRequest
+            ? fileForm('unsigned', 'Unsigned request to sign on this device')
+            : '') + (s.verified ? fileForm('signed', 'Signed transfer to submit') : ''),
+          s,
+        )
+      : '';
+  const watchTools =
+    s.mode === 'watch'
+      ? more(
+          'list',
+          'Manage watched addresses',
+          (s.watch.length > 1
+            ? `<label class="ws-field"><span>Address</span><select name="switch-address">${s.watch.map(({ address }) => `<option value="${e(address)}"${address === s.address ? ' selected' : ''}>${e(address)}</option>`).join('')}</select></label>`
+            : '') + action('Remove from this device', 'forget'),
+          s,
+        )
+      : '';
+  return `<div class="vault-workspace ws-page">${identityPanel(s)}
+    <p class="ws-feedback" aria-live="polite" role="${s.error ? 'alert' : 'status'}"${status ? '' : ' hidden'}>${e(status)}</p>
+    ${transferPanel(s)}${inventory ? assetsPanel(s) : ''}${files || watchTools ? `<section class="ws-tools">${files}${watchTools}</section>` : ''}</div>`;
 }

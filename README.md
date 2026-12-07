@@ -14,28 +14,26 @@
 
 BrainPQ pairs **SLH-DSA-SHA2-128s** (hash-based) with **ML-DSA-44** (lattice-based). Each vault accepts a withdrawal only after both registered keys sign the same instruction. Someone else can submit the transaction and pay for gas.
 
-**Status:** The factory, vault and signature verifiers are research implementations. They have no independent security audit or official mainnet deployment. The self-contained browser client supports offline key derivation and withdrawal signing today. Mainnet creation and broadcasting require the official factory release.
+**Research preview.** You can recover your keys locally and watch the holdings of a public Ethereum address. Creating a mainnet vault or signing and sending its withdrawals requires a released client that identifies the official factory. The contracts have not been independently audited.
 
-### How it works
+### Inside a vault
 
-1. **Derive two keys offline.** The client derives separate signing keys from a passphrase and optional email salt. Anyone who guesses both inputs can recover both keys.
-2. **Create a vault.** Preview the deterministic address, then deploy through the official factory. Creation costs **0.01 ETH** plus network gas. The same public keys and factory produce the same address for any gas payer.
-3. **Receive assets.** Send ETH, ERC-20 tokens, ERC-721 collectibles or ERC-1155 assets to the deployed vault. Each withdrawal specifies exactly which asset, how much, and who receives it.
-4. **Sign and withdraw.** Both signatures cover the chain, vault, asset, recipient, nonce and expiry. BrainPQ charges no fee on deposits or withdrawals.
+1. **Recover your keys.** Enter your passphrase and optional email salt. BrainPQ derives both signing keys on your device. Anyone who guesses those inputs can reproduce both keys.
+2. **Open your vault.** After the official deployment, the client can locate your vault from those keys or offer to create it. Creation costs **0.01 ETH** plus network gas.
+3. **Choose an asset.** Each vault shows its ETH, tokens and collectibles together. Start a withdrawal from the holding you want to send and review the recipient and amount. The connected client reads the current vault nonce and sets a one-hour expiry.
+4. **Approve the withdrawal.** Both keys sign the same transfer. For an air-gapped workflow, take the unsigned request to the offline signer, then bring the signed file back to a connected device for relay. BrainPQ charges no fee on deposits or withdrawals.
 
 ### Repository
 
 | Directory | Contents |
 | --- | --- |
 | [`contracts/`](contracts) | Solidity factory, vault, signature verifiers, unit tests and Ethereum mainnet fork tests |
-| [`web/`](web) | Vault console, offline signer, asset explorer and single-file HTML build |
+| [`web/`](web) | Vault interface, holdings, offline signer and single-file HTML build |
 | [`docs/`](docs) | Protocol details, tool versions and reproducible test commands |
 
-### Run the console
+### Open the client
 
-With Node.js 26.14.0, run `npm ci` followed by `npm run build`. Open `dist/index.html` directly in a browser. The same file can be hosted on GitHub Pages or saved from the console under **Offline client**. Keys are derived and used locally. Looking up balances or sending a transaction requires an Ethereum connection.
-
-The console can export a signed withdrawal for relay by another device. Review the vault, recipient, asset, amount, nonce and expiry before signing. The [derivation profile](docs/derivation.md) includes a public recovery vector.
+With Node.js 26.14.0, run `npm ci` followed by `npm run build`. Open `dist/index.html` directly or host it on GitHub Pages. Choose **Offline copy** to save the self-contained HTML file. The [derivation profile](docs/derivation.md) includes a public recovery vector.
 
 ### License
 

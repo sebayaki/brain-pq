@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: BUSL-1.1
 import { initWorkspace } from './workspace.mjs';
+import { checkedAddress, OFFICIAL_DEPLOYMENT } from './chain.mjs';
 import { icon } from './icons.mjs';
 import { estimateInput } from './strength.mjs';
 
 const $ = (id) => document.getElementById(id);
 for (const el of document.querySelectorAll('i[data-icon]')) el.innerHTML = icon(el.dataset.icon);
-const names = { keys: 'Key generation', vault: 'Vault', assets: 'Assets', withdraw: 'Withdraw' };
 const form = $('key-form'),
   output = $('key-output'),
   pass = $('passphrase'),
@@ -15,20 +15,24 @@ let workerURL = null,
   keys = null,
   seq = 0,
   signing = null,
-  notifyTimer;
+  notifyTimer,
+  expectedAddress = '';
 const workspace = initWorkspace({
   root: $('workspace-page'),
   getKeys: () => keys,
   signDigest,
-  setPage,
   notify,
-  onWalletChange(address) {
-    $('connect').querySelector('span').textContent = address
-      ? address.slice(0, 6) + '…' + address.slice(-4)
-      : 'Connect wallet';
-    $('connect').title = address || 'Connect an Ethereum account to pay gas';
+  onExit: () => goHome(),
+  onUnlock(address) {
+    goHome();
+    expectedAddress = address;
+    pass.focus();
   },
 });
+if (OFFICIAL_DEPLOYMENT) {
+  $('release-status').textContent = 'Ethereum Mainnet';
+  $('factory-status').textContent = 'Creation costs 0.01 ETH plus network gas.';
+}
 function notify(message) {
   const toast = $('toast');
   clearTimeout(notifyTimer);
@@ -38,28 +42,92 @@ function notify(message) {
     toast.hidden = true;
   }, 5600);
 }
-function route() {
-  const name = location.hash.slice(1);
-  const page = Object.hasOwn(names, name) ? name : 'keys';
-  document.title = names[page] + ' · BrainPQ';
-  $('current-page').textContent = names[page];
-  $('keys-page').hidden = page !== 'keys';
-  $('workspace-page').hidden = page === 'keys';
-  for (const el of document.querySelectorAll('[data-page]')) {
-    if (el.dataset.page === page) el.setAttribute('aria-current', 'page');
-    else el.removeAttribute('aria-current');
+function entryError(message = '') {
+  $('entry-error').textContent = message;
+  $('entry-error').hidden = !message;
+}
+function selectMethod(watch) {
+  entryError();
+  if (watch) expectedAddress = '';
+  for (const [tab, selected] of [
+    [$('owner-tab'), !watch],
+    [$('watch-tab'), watch],
+  ]) {
+    tab.setAttribute('aria-selected', String(selected));
+    tab.tabIndex = selected ? 0 : -1;
   }
-  workspace.render(page);
+  $('owner-panel').hidden = watch;
+  $('watch-panel').hidden = !watch;
+  $('saved').hidden = !workspace.hasSaved();
 }
-function setPage(page) {
-  location.hash = page;
+for (const [tab, watch] of [
+  [$('owner-tab'), false],
+  [$('watch-tab'), true],
+]) {
+  tab.addEventListener('click', () => {
+    if (watch) lock();
+    selectMethod(watch);
+  });
+  tab.addEventListener('keydown', (event) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const next = event.key === 'Home' ? false : event.key === 'End' ? true : !watch;
+    const button = $(next ? 'watch-tab' : 'owner-tab');
+    button.click();
+    button.focus();
+  });
 }
-window.addEventListener('hashchange', () => {
-  route();
+function showVault(open) {
+  entryError();
+  open();
+  $('home').hidden = true;
+  $('workspace-page').hidden = false;
+  document.title = 'Vault · BrainPQ';
+  if (!history.state?.vault) history.pushState({ vault: true }, '', location.href);
+  $('workspace-page').querySelector('h1')?.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+}
+function home() {
+  workspace.close();
+  lock();
+  expectedAddress = '';
+  $('watch-form').reset();
+  selectMethod(false);
+  $('workspace-page').hidden = true;
+  $('home').hidden = false;
+  document.title = 'BrainPQ · Personal vault';
+}
+function goHome() {
+  home();
+  if (history.state?.vault) history.back();
   $('main').focus({ preventScroll: true });
   window.scrollTo(0, 0);
+}
+$('brand-home').addEventListener('click', goHome);
+window.addEventListener('popstate', () => {
+  if (!$('workspace-page').hidden) {
+    home();
+    $('main').focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+  // Browser Forward cannot restore an unlocked key session.
+  if (history.state?.vault) history.replaceState(null, '', location.href);
 });
-route();
+$('watch-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const field = $('watch-address');
+  try {
+    const address = checkedAddress(field.value.trim());
+    showVault(() => workspace.openWatch(address));
+  } catch (error) {
+    entryError(error.message);
+    field.focus();
+  }
+});
+$('saved').addEventListener('click', () => {
+  if (workspace.hasSaved()) showVault(() => workspace.openSaved());
+});
+selectMethod(false);
 function updateEstimate() {
   const meter = estimateInput(pass.value, email.value, $('private-email').checked);
   document
@@ -91,7 +159,6 @@ function lock() {
   output.replaceChildren();
   output.hidden = true;
   form.hidden = false;
-  workspace.keysChanged();
 }
 function showProgress(stage = 'stretch', fraction = 0) {
   const label =
@@ -105,18 +172,6 @@ function showProgress(stage = 'stretch', fraction = 0) {
   progress.value = percent;
   const current = output.querySelector('[data-stage]');
   if (current.textContent !== label) current.textContent = label;
-}
-function success() {
-  output.innerHTML =
-    '<div class="key-result"><span class="ready-mark">' +
-    icon('shield', 23) +
-    '</span><h3>Keys ready</h3><p>Both signers are available on this device. The fingerprints below identify their public keys.</p><div class="key-row"><span class="key-kind">SLH-DSA commitment</span><code></code></div><div class="key-row"><span class="key-kind">ML-DSA commitment</span><code></code></div><div class="result-actions"><a class="primary" href="#vault">Open vault ' +
-    icon('arrow', 16) +
-    '</a><button class="secondary" data-lock>Lock keys</button></div></div>';
-  const codes = output.querySelectorAll('code');
-  codes[0].textContent = keys.slhKeyHash;
-  codes[1].textContent = keys.mlKeyHash;
-  workspace.keysChanged();
 }
 output.addEventListener('click', (e) => {
   if (e.target.closest('[data-lock]')) {
@@ -163,20 +218,21 @@ form.addEventListener('submit', (e) => {
       else if (data.type === 'derived') {
         const { slhKey, mlKey, slhKeyHash, mlKeyHash } = data;
         keys = { slhKey, mlKey, slhKeyHash, mlKeyHash };
-        success();
+        showVault(() => workspace.openKeys(expectedAddress));
       } else if (data.type === 'error') {
-        lock();
+        goHome();
         notify(data.message);
       }
     };
     active.onerror = () => {
       if (active === worker) {
-        lock();
+        goHome();
         notify('The signing worker stopped. Re-enter your inputs to retry.');
       }
     };
+    entryError();
     output.innerHTML =
-      '<div class="key-result"><h3>Deriving keys</h3><p data-stage>Stretching passphrase</p><progress max="100" value="0" aria-label="Key derivation progress"></progress><div class="result-actions"><button data-lock class="secondary">Cancel</button></div></div>';
+      '<div class="progress-state"><h3>Opening your vault</h3><p data-stage>Stretching passphrase</p><progress max="100" value="0" aria-label="Key derivation progress"></progress><button data-lock type="button" class="secondary">Cancel</button></div>';
     output.hidden = false;
     form.hidden = true;
     active.postMessage({ type: 'derive', id: ++seq, passphrase: pass.value, email: email.value });
@@ -188,18 +244,7 @@ form.addEventListener('submit', (e) => {
     notify(err.message);
   }
 });
-window.addEventListener('pagehide', lock);
-$('connect').addEventListener('click', async () => {
-  const btn = $('connect');
-  btn.disabled = true;
-  try {
-    await workspace.connectWallet();
-  } catch (err) {
-    notify(err.message);
-  } finally {
-    btn.disabled = false;
-  }
-});
+window.addEventListener('pagehide', home);
 const guide = $('guide');
 $('guide-close').addEventListener('click', () => guide.close());
 guide.addEventListener('click', (e) => {
@@ -216,7 +261,7 @@ document.addEventListener('click', (e) => {
     const parts = {
       TEMPLATE: $('offline-template').textContent,
       MARK: document.querySelector('.brand img').getAttribute('src'),
-      CORE: document.querySelector('.core-img').getAttribute('src'),
+      DIAGRAM: $('signature-diagram').getAttribute('src'),
       STYLES: document.querySelector('head style').textContent,
       WORKER: $('key-worker').textContent,
       APP: $('application').textContent,
