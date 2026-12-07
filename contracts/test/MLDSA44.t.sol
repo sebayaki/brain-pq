@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: BUSL-1.1
+pragma solidity 0.8.39;
+
+import {MLDSA44} from "../src/MLDSA44.sol";
+
+interface MLFixtureReader {
+    function readFileBinary(string calldata path) external view returns (bytes memory);
+}
+
+contract MLDSA44Test {
+    MLFixtureReader private constant vm = MLFixtureReader(address(uint160(uint256(keccak256("hevm cheat code")))));
+    bytes32 private constant MESSAGE = hex"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+    MLDSA44 private verifier;
+
+    function setUp() public {
+        verifier = new MLDSA44();
+    }
+
+    // Raw public key followed by its signature. OpenSSL 3.6.2, ML-DSA-44,
+    // pkeyutl -rawin with the default empty context.
+    function testOpenSSLSignature() public view {
+        this.checkSignature(vm.readFileBinary("test/fixtures/mldsa44.bin"));
+    }
+
+    function checkSignature(bytes calldata fixture) external view {
+        require(verifier.verify(fixture[:1312], MESSAGE, fixture[1312:]));
+    }
+
+    function testDifferentMessageAndSignature() public view {
+        this.checkChanged(vm.readFileBinary("test/fixtures/mldsa44.bin"));
+    }
+
+    function checkChanged(bytes calldata fixture) external view {
+        bytes calldata key = fixture[:1312];
+        bytes memory altered = fixture[1312:];
+        require(!verifier.verify(key, bytes32(0), altered));
+        altered[0] ^= 0x01;
+        require(!verifier.verify(key, MESSAGE, altered));
+    }
+
+    function testRejectsMalformedEncoding() public view {
+        this.checkEncoding(vm.readFileBinary("test/fixtures/mldsa44.bin"));
+    }
+
+    function checkEncoding(bytes calldata fixture) external view {
+        bytes calldata key = fixture[:1312];
+        bytes calldata signature = fixture[1312:];
+        require(!verifier.verify(key, MESSAGE, ""));
+        require(!verifier.verify("", MESSAGE, signature));
+
+        bytes memory altered = signature;
+        altered[2419] = 0xff; // More than 80 hint positions.
+        require(!verifier.verify(key, MESSAGE, altered));
+
+        altered = signature;
+        altered[2337] = altered[2336]; // Duplicate position in polynomial zero.
+        require(!verifier.verify(key, MESSAGE, altered));
+
+        altered = signature;
+        altered[32] = 0;
+        altered[33] = 0;
+        altered[34] &= 0xfc; // First packed z value is zero, outside its norm bound.
+        require(!verifier.verify(key, MESSAGE, altered));
+    }
+}
