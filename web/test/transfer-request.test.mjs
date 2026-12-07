@@ -113,18 +113,27 @@ test('binds both keys and the reviewed transfer to the official vault until expi
 });
 
 test('keeps amounts exact, binds token identity and uses trusted metadata for review', async () => {
-  const stable = await prepare({ ...usdc, decimals: 18, symbol: 'XYZ' }, '1.000001');
+  const selected = { ...usdc, decimals: 18, symbol: 'XYZ' };
+  const stable = await prepare(selected, '1.000001');
   assert.equal(stable.withdrawal.amount, '1000001');
-  assert.equal(describeTransferAmount(stable.withdrawal, deployment.chainId), '1.000001 USDC');
+  assert.equal(describeTransferAmount(stable.withdrawal, deployment.chainId, selected), '1.000001 USDC');
   const token = { ...usdc, contract: address('ace'), kind: 1, decimals: 2, symbol: 'ETH' };
   const fractional = await prepare(token, '.01');
   assert.equal(fractional.withdrawal.amount, '1');
-  assert.equal(describeTransferAmount(fractional.withdrawal), '1 base unit');
+  const describe = (request, asset) => describeTransferAmount(request.withdrawal, request.chainId, asset);
+  assert.equal(describe(fractional, token), '0.01 ETH');
+  assert.equal(describe(fractional, usdc), '1 base unit');
+  const full = { ...token, decimals: 18, symbol: 'TEST12', balance: 12345678901234567891n };
+  const max = await prepare(full, '12.345678901234567891');
+  assert.equal(max.withdrawal.amount, full.balance.toString());
+  assert.equal(describe(max, full), '12.345678901234567891 TEST12');
   for (const amount of ['1.0000001', '1e2', '-1', '0', '1000000000']) {
     await assert.rejects(prepare(usdc, amount));
   }
   const raw = { ...token, decimals: null };
-  assert.equal((await prepare(raw, '42')).withdrawal.amount, '42');
+  assert.equal(describe(await prepare(raw, '42'), raw), '42 base units');
+  const whole = { ...token, decimals: 0, symbol: 'WHOLE' };
+  assert.equal(describe(await prepare(whole, '42'), whole), '42 WHOLE');
   await assert.rejects(prepare(raw, '.01'), /whole number/);
 });
 

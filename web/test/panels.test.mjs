@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BUSL-1.1
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { zeroAddress } from 'viem';
 import { panelMarkup } from '../src/panels.mjs';
 
 const address = '0x0000000000000000000000000000000000000011';
@@ -49,17 +48,19 @@ test('offers creation only for new vaults and allows mismatched unlock inputs to
   assert.doesNotMatch(mismatch, /data-action="create"|Predicted vault address|Holdings/);
 });
 
-test('an unlocked vault offers send, review, sign and submit in the same session', () => {
-  const session = { ...vault, mode: 'owner' };
+test('an unlocked vault shows the selected token amount from review through confirmation', () => {
+  const token = { ...asset, kind: 1, contract: '0x0000000000000000000000000000000000000033', symbol: 'TEST12' };
+  const session = { ...vault, mode: 'owner', rows: [asset, token] };
   const recipient = '0x0000000000000000000000000000000000000022';
-  const draft = { asset, recipient, amount: '1' };
+  const draft = { asset: token, recipient, amount: '1.0000' };
   const request = {
     vault: address,
+    chainId: 11155111,
     withdrawal: {
-      kind: 0,
-      token: zeroAddress,
+      kind: 1,
+      token: token.contract,
       recipient,
-      amount: asset.balance.toString(),
+      amount: token.balance.toString(),
       tokenId: '0',
       nonce: '0',
       deadline: '3600',
@@ -70,10 +71,12 @@ test('an unlocked vault offers send, review, sign and submit in the same session
     [{ draft }, /Review transfer/],
     [{ draft, request }, /data-action="sign"/],
     [{ draft, request, signed: request }, /data-action="broadcast"/],
+    [{ draft, request, signed: request, sendHash: '0x' + '33'.repeat(32), receipt: 'success' }, /Transfer confirmed/],
   ];
   for (const [state, action] of stages) {
     const html = panelMarkup({ ...session, ...state });
     assert.match(html, action);
+    if (state.request) assert.match(html, /class="pf-send-amount">1 TEST12<\/p>/);
     assert.doesNotMatch(
       html,
       /data-action="(?:open-files|export-request|export-signed)"|type="file"/,

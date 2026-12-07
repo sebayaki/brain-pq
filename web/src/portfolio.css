@@ -636,6 +636,7 @@
   margin-top: 17px;
 }
 .pf-transfer .pf-send-amount {
+  overflow-wrap: anywhere;
   font: 500 clamp(27px, 3vw, 40px)/1.2 var(--sans);
   color: var(--pine);
   letter-spacing: -0.035em;

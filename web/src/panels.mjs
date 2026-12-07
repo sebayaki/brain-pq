@@ -284,8 +284,8 @@ function transfer(s) {
     const seconds = BigInt(w.deadline);
     const expires =
       seconds <= 8640000000000n ? new Date(Number(seconds) * 1000).toLocaleString() : w.deadline;
-    content = `<p class="pf-send-amount">${escape(describeTransferAmount(w, p.chainId))}</p><dl class="pf-receipt">${item('Recipient', w.recipient)}${item('From vault', p.vault)}${item('Network', NETWORK.name)}
-      ${w.kind !== 0 ? item('Token contract', w.token) : ''}${w.kind >= 2 ? item('Token ID', w.tokenId) : ''}${item('Expires', expires)}</dl>`;
+    content = `<p class="pf-send-amount">${escape(describeTransferAmount(w, p.chainId, s.draft?.asset))}</p><dl class="pf-receipt">${item('Recipient', w.recipient)}${item('From vault', p.vault)}${item('Network', NETWORK.name)}
+      ${w.kind !== 0 ? item(kinds[w.kind] + ' contract', w.token) : ''}${w.kind >= 2 ? item('Token ID', w.tokenId) : ''}${item('Expires', expires)}</dl>`;
     if (s.sendHash) {
       content += txLink(s.sendHash);
       controls =

@@ -13,10 +13,12 @@ import {
 
 const LIFETIME = 3600n;
 
-function knownAsset(kind, token, chainId) {
-  return assetsForNetwork(chainId).find((asset) =>
-    kind === 0 ? asset.contract === null : kind === 1 && asset.contract === token.toLowerCase(),
-  );
+function fungibleAsset(kind, token, chainId, selected) {
+  if (kind > 1) return;
+  const contract = kind === 0 ? null : token.toLowerCase();
+  const known = assetsForNetwork(chainId).find((asset) => asset.contract === contract);
+  if (known) return known;
+  if (selected?.contract?.toLowerCase() === contract && (selected.kind ?? 1) === 1) return selected;
 }
 
 function baseUnits(amount, decimals) {
@@ -44,8 +46,7 @@ export async function prepareTransferRequest(
   const v = await inspectVault(client, vault, deployment);
   const kind = asset.kind ?? (asset.contract === null ? 0 : 1);
   const token = kind === 0 ? zeroAddress : checkedAddress(asset.contract);
-  const decimals =
-    kind < 2 ? (knownAsset(kind, token, deployment.chainId)?.decimals ?? asset.decimals ?? 0) : 0;
+  const decimals = fungibleAsset(kind, token, deployment.chainId, asset)?.decimals ?? 0;
   const quantity = kind === 2 ? 1n : baseUnits(amount, decimals);
   if (typeof asset.balance !== 'bigint' || quantity > asset.balance) {
     throw new Error('The amount exceeds the available balance or the balance is unavailable.');
@@ -87,10 +88,12 @@ export function authorizeTransferRequest(
   return request;
 }
 
-export function describeTransferAmount(withdrawal, chainId = NETWORK.id) {
+export function describeTransferAmount(withdrawal, chainId = NETWORK.id, selectedAsset) {
   const { amount, kind, token } = normalizeWithdrawal(withdrawal);
-  const asset = knownAsset(kind, token, chainId);
-  if (asset) return formatUnits(BigInt(amount), asset.decimals) + ' ' + asset.symbol;
+  const asset = fungibleAsset(kind, token, chainId, selectedAsset);
+  if (asset?.decimals != null) {
+    return formatUnits(BigInt(amount), asset.decimals) + ' ' + (asset.symbol || 'ERC-20');
+  }
   if (kind === 2) return '1 NFT';
   return [amount, kind === 1 ? 'base' : '', amount === '1' ? 'unit' : 'units']
     .filter(Boolean)
