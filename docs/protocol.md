@@ -1,6 +1,6 @@
 # Vault protocol
 
-BrainPQ is designed for Ethereum mainnet (chain ID 1). The contracts also run on local chains and forks for testing. Production clients must identify the official factory by chain and address from a project release. The treasury is a separate address. There is no official deployment yet.
+The testnet client targets Ethereum Sepolia (chain ID 11155111). A release pins its factory and verifiers to one chain. Signing keys can be derived offline, and every withdrawal binds its chain ID and vault address. Mainnet production releases use the official mainnet factory.
 
 ## Creation
 
@@ -35,6 +35,6 @@ The client uses the [v1 key derivation profile](derivation.md). An in-memory Web
 
 The input meter uses length, character variety and simple repetition patterns. It credits a private email only when selected and uses the local part before a plus tag. Human phrases, quotations and personal identifiers can be much easier to guess than this heuristic suggests. Losing the exact inputs can prevent recovery.
 
-The client reads ETH, USDC, USDT and DAI at the same mainnet block height. It can discover standard transfers to the vault in bounded finalized-block ranges and check holdings on the token contracts. A manually watched address may need a starting block. Watch addresses, token references and scan progress are saved in browser storage. If a provider cannot read historical logs, add a token contract and NFT ID manually.
+The Sepolia client reads ETH and test USDC at the same block height. It can discover standard transfers to the vault in bounded finalized-block ranges and check holdings on the token contracts. For a manually watched address, search recent transfers or the entire address history. Watch addresses, token references and scan progress are saved in browser storage. If a provider cannot read historical logs, add a token contract and NFT ID manually.
 
 A release with an official deployment must include its chain ID, factory and verifier addresses, bytecode hashes, creation block and compiled vault creation code. The client checks the local CREATE2 prediction against the factory. Imported withdrawals bind the chain, vault and fields in the signed file. Before relay the client verifies both signatures, key commitments, nonce and deadline and simulates the transaction.

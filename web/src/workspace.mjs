@@ -12,11 +12,12 @@ import {
   submitWithdrawal,
 } from './chain.mjs';
 import { manualAsset, readAsset, scanReceived } from './assets.mjs';
-import { readMainnetBalances } from './balances.mjs';
+import { readBalances } from './balances.mjs';
+import { NETWORK, CHAIN_HEX } from './network.mjs';
 import { authorizeTransferRequest, prepareTransferRequest } from './transfer-request.mjs';
 import { panelMarkup } from './panels.mjs';
 
-const STORAGE_KEY = 'brainpq.mainnet.watch.v1';
+const STORAGE_KEY = NETWORK.id === 1 ? 'brainpq.mainnet.watch.v1' : `brainpq.${NETWORK.id}.watch.v1`;
 const entry = (address, startBlock = '') => ({ address, assets: [], cursor: null, startBlock });
 function mergeAssets(existing, incoming) {
   return [
@@ -186,7 +187,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
   }
   async function balances(s, current) {
     const client = publicClient();
-    const result = await readMainnetBalances(client, s.address);
+    const result = await readBalances(client, s.address);
     if (!current()) return;
     const common = result.balances.map((a) => ({ ...a, kind: a.contract ? 1 : 0, tokenId: '0' }));
     const extra = s.record.assets.filter(
@@ -315,11 +316,11 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
       throw new Error('Open an Ethereum wallet in this browser to pay network gas.');
     transacting = true;
     try {
-      if ((await provider.request({ method: 'eth_chainId' })) !== '0x1') {
+      if ((await provider.request({ method: 'eth_chainId' })) !== CHAIN_HEX) {
         if (!current()) return;
         await provider.request({
           method: 'wallet_switchEthereumChain',
-          params: [{ chainId: '0x1' }],
+          params: [{ chainId: CHAIN_HEX }],
         });
       }
       if (!current()) return;

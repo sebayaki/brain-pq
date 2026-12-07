@@ -4,22 +4,22 @@
 
 **An Ethereum vault with two post-quantum signatures on every withdrawal.**
 
-![Network: Ethereum](https://img.shields.io/badge/network-Ethereum-465884)
+![Network: Ethereum Sepolia](https://img.shields.io/badge/testnet-Sepolia-465884)
 ![Status: Research prototype](https://img.shields.io/badge/status-research_prototype-976225)
 [![License: BUSL-1.1](https://img.shields.io/badge/license-BUSL--1.1-326854)](LICENSE)
 
-[Protocol](docs/protocol.md) · [Development and tests](docs/development.md) · [License](LICENSE)
+[Sepolia deployment](docs/deploy-sepolia.md) · [Protocol](docs/protocol.md) · [Development and tests](docs/development.md) · [License](LICENSE)
 
 </div>
 
 BrainPQ pairs **SLH-DSA-SHA2-128s** (hash-based) with **ML-DSA-44** (lattice-based). Each vault accepts a withdrawal only after both registered keys sign the same instruction. Someone else can submit the transaction and pay for gas.
 
-**Research preview.** You can recover your keys locally and watch the holdings of a public Ethereum address. Creating a mainnet vault or signing and sending its withdrawals requires a released client that identifies the official factory. The contracts have not been independently audited.
+**Sepolia research preview.** The browser client targets Ethereum Sepolia (chain ID 11155111). Use Sepolia test ETH for creation and transfers. The contracts have not been independently audited.
 
 ### Inside a vault
 
 1. **Recover your keys.** Enter your passphrase and optional email salt. BrainPQ derives both signing keys on your device. Anyone who guesses those inputs can reproduce both keys.
-2. **Open your vault.** After the official deployment, the client can locate your vault from those keys or offer to create it. Creation costs **0.01 ETH** plus network gas.
+2. **Open your vault.** The client derives a vault address from your keys and the factory on the active network. Test vault creation costs **0.01 Sepolia ETH** plus gas.
 3. **Choose an asset.** Each vault shows its ETH, tokens and collectibles together. Start a withdrawal from the holding you want to send and review the recipient and amount. The connected client reads the current vault nonce and sets a one-hour expiry.
 4. **Approve the withdrawal.** Both keys sign the same transfer. For an air-gapped workflow, take the unsigned request to the offline signer, then bring the signed file back to a connected device for relay. BrainPQ charges no fee on deposits or withdrawals.
 

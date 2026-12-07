@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light;
+  color-scheme: only light;
   --paper: #f7f6f0;
   --panel: #fffefa;
   --ink: #19271f;
@@ -19,7 +19,11 @@
 * {
   box-sizing: border-box;
 }
-body {
+body.brainpq {
+  color-scheme: only light;
+  background-color: var(--paper);
+  color: var(--ink);
+  min-height: 100vh;
   margin: 0;
   min-height: 100svh;
   display: flex;
@@ -663,7 +667,90 @@ code {
   flex-wrap: wrap;
 }
 .ws-heading h1 {
+  margin: 10px 0 0;
+}
+.ws-heading .network {
+  width: fit-content;
+}
+.signers {
+  margin: clamp(24px, 4vw, 44px) 0;
+  padding: clamp(18px, 3vw, 34px);
+  border: 1px solid #bfcdbc;
+  border-radius: 14px;
+  background-color: var(--panel);
+  color: var(--ink);
+}
+.signers h2 {
   margin: 0;
+  font: 400 clamp(26px, 3.5vw, 35px)/1.16 var(--serif);
+  letter-spacing: -0.04em;
+}
+.signers p {
+  margin: 6px 0 0;
+  color: var(--quiet);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.signers dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 clamp(20px, 3.5vw, 42px);
+  margin: 24px 0 0;
+}
+.fingerprint {
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.fingerprint dt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fingerprint dt svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  width: 35px;
+  height: 35px;
+  padding: 4px;
+  color: var(--pine);
+  background: var(--wash);
+  border-radius: 8px;
+}
+.fingerprint dt circle {
+  fill: currentColor;
+}
+.fingerprint strong,
+.fingerprint small {
+  display: block;
+}
+.fingerprint strong {
+  font-size: 14px;
+  letter-spacing: 0.015em;
+}
+.fingerprint small {
+  font-size: 12px;
+  color: var(--quiet);
+}
+.fingerprint dd {
+  margin: 12px 0 0;
+  color: var(--ink);
+  user-select: all;
+}
+.fingerprint code {
+  display: block;
+  max-inline-size: 35ch;
+  line-height: 1.65;
+  font-size: 14px;
+}
+@media (max-width: 650px) {
+  .signers dl {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 19px;
+  }
 }
 .ws-heading .ws-secondary {
   border-radius: 24px;
@@ -765,7 +852,20 @@ code {
     min-height: 38px;
   }
   .ws-heading {
-    gap: 12px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 12px;
+  }
+  .ws-heading > div {
+    display: contents;
+  }
+  .ws-heading h1 {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .ws-heading .ws-secondary {
+    grid-column: 2;
+    grid-row: 1;
   }
   .ws-heading h1 {
     font-size: 39px;
@@ -973,5 +1073,31 @@ dialog p {
   }
   .switch:after {
     transition: transform 0.15s;
+  }
+}
+
+@media (forced-colors: active) {
+  .brand img,
+  #signature-diagram {
+    forced-color-adjust: none;
+    background-color: #f7f6f0;
+    border-radius: 4px;
+  }
+  :root,
+  body.brainpq,
+  .signers {
+    background-color: Canvas;
+    color: CanvasText;
+  }
+  .fingerprint svg,
+  .fingerprint dd,
+  .signers p {
+    color: CanvasText;
+  }
+  .signers,
+  .fingerprint,
+  .ws-primary,
+  .primary {
+    border-color: CanvasText;
   }
 }

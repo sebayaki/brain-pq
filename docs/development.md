@@ -47,9 +47,9 @@ npm run build
 
 Open `dist/index.html` directly or serve it as a static page. The bundle embeds the worker, CSS, SVG artwork and third-party licenses. **Offline copy** saves the same self-contained HTML. Check its SHA-256 against `dist/SHA256SUMS.txt` after downloading it.
 
-Key recovery works offline. Watching a public address reads its balances through public Ethereum RPCs. The repository ships with an empty official deployment manifest. A release identifying the verified factory and verifier contracts enables mainnet vault creation and transfers.
+Key recovery works offline. The testnet client reads Sepolia balances through public RPCs. Creation and transfers use the factory identified by the bundled, verified [Sepolia deployment record](../web/src/deployment.json). The [deployment guide](deploy-sepolia.md) explains how to verify the record from receipts and compiler artifacts.
 
-### Transfer workflow after deployment
+### Sepolia transfer workflow
 
 1. Open a deployed BrainPQ vault on a connected device. Choose a holding, enter the recipient and amount, and review the transfer. The client reads the current nonce from the vault and gives the request a one-hour lifetime.
 2. To sign offline, export the unsigned request and open it in the offline client with the vault's keys unlocked. Review the vault, asset, recipient and amount before creating the two signatures.

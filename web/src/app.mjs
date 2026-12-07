@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BUSL-1.1
 import { initWorkspace } from './workspace.mjs';
+import { NETWORK } from './network.mjs';
 import { checkedAddress, OFFICIAL_DEPLOYMENT } from './chain.mjs';
 import { icon } from './icons.mjs';
 import { estimateInput } from './strength.mjs';
@@ -29,10 +30,12 @@ const workspace = initWorkspace({
     pass.focus();
   },
 });
-if (OFFICIAL_DEPLOYMENT) {
-  $('release-status').textContent = 'Ethereum Mainnet';
-  $('factory-status').textContent = 'Creation costs 0.01 ETH plus network gas.';
-}
+const networkLabel = NETWORK.name + (NETWORK.testnet ? ' testnet' : '');
+for (const label of document.querySelectorAll('[data-network]')) label.textContent = networkLabel;
+const currency = NETWORK.testnet ? NETWORK.name + ' ETH' : 'ETH';
+$('factory-status').textContent = OFFICIAL_DEPLOYMENT
+  ? `Creation on ${NETWORK.name} costs 0.01 ${currency} plus network gas.`
+  : `This build supports offline key recovery and address monitoring on ${NETWORK.name}. Vault creation requires a verified factory deployment.`;
 function notify(message) {
   const toast = $('toast');
   clearTimeout(notifyTimer);
@@ -95,7 +98,7 @@ function home() {
   selectMethod(false);
   $('workspace-page').hidden = true;
   $('home').hidden = false;
-  document.title = 'BrainPQ · Personal vault';
+  document.title = 'BrainPQ · Post-quantum vault';
 }
 function goHome() {
   home();

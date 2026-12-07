@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readMainnetBalances } from '../src/balances.mjs';
+import { readBalances, readMainnetBalances } from '../src/balances.mjs';
 
 const owner = '0x111122223333444455556666777788889999aaaa';
 const block = '0x12ac45';
@@ -91,4 +91,16 @@ test('discards results if the wallet switches chains during the read', async () 
     },
   });
   await assert.rejects(readMainnetBalances(provider, owner), /mainnet/);
+});
+
+test('the Sepolia client queries its native balance and the Circle test token', async () => {
+  const contracts = [];
+  const provider = mockProvider({
+    eth_chainId: () => '0xaa36a7',
+    eth_call([{to}]) { contracts.push(to); return zeroWord; },
+  });
+  const {balances} = await readBalances(provider, owner);
+  assert.deepEqual(balances.map((asset) => asset.symbol), ['ETH', 'USDC']);
+  assert.deepEqual(contracts, ['0x1c7d4b196cb0c7b01d743fbc6116a902379c7238']);
+  await assert.rejects(readBalances(mockProvider(), owner), /Sepolia/);
 });

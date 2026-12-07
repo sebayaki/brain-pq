@@ -18,12 +18,16 @@ import {
   zeroAddress,
   zeroHash,
 } from 'viem';
-import { mainnet } from 'viem/chains';
+import deployment from './deployment.json' with { type: 'json' };
+import { NETWORK, RPC_URLS, networkName } from './network.mjs';
 import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
 import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
 
 // Only a reviewed release can set this manifest. Never populate it from storage, URLs or imported packages.
-export const OFFICIAL_DEPLOYMENT = null;
+if (deployment && deployment.chainId !== NETWORK.id) {
+  throw new Error('The deployment manifest does not match the client network.');
+}
+export const OFFICIAL_DEPLOYMENT = deployment;
 export const CREATION_FEE = 10_000_000_000_000_000n;
 export const TREASURY = '0x504326f3Dc9b4dE9191D34144b5280Cf4Eb8EC97';
 const GAS_CAP = 16_777_216n;
@@ -58,14 +62,10 @@ const UINT_MAX = 2n ** 256n - 1n;
 let reader;
 export function publicClient() {
   reader ??= createPublicClient({
-    chain: mainnet,
+    chain: NETWORK,
     cacheTime: 0,
     transport: fallback(
-      [
-        'https://ethereum-rpc.publicnode.com',
-        'https://eth.drpc.org',
-        'https://ethereum.public.blockpi.network/v1/rpc/public',
-      ].map((url) => http(url, { timeout: 8000, retryCount: 0 })),
+      RPC_URLS.map((url) => http(url, { timeout: 8000, retryCount: 0 })),
       { retryCount: 0 },
     ),
   });
@@ -114,8 +114,8 @@ function commitments(keys) {
 }
 
 function official(deployment) {
-  if (!deployment || deployment.chainId !== 1)
-    throw new Error('The official mainnet factory has not been released.');
+  if (!deployment) throw new Error(`The ${NETWORK.name} deployment has not been released.`);
+  networkName(deployment.chainId);
   return deployment;
 }
 
@@ -134,7 +134,8 @@ export function predictVault(keys, deployment = OFFICIAL_DEPLOYMENT) {
 
 async function verifyFactory(client, deployment) {
   const d = official(deployment);
-  if ((await client.getChainId()) !== 1) throw new Error('Connect to Ethereum mainnet.');
+  if ((await client.getChainId()) !== d.chainId)
+    throw new Error(`Connect to ${networkName(d.chainId)} to open this vault.`);
   const locations = [
     [d.factory, d.factoryCodeHash],
     [d.slhVerifier, d.slhCodeHash],
@@ -192,16 +193,16 @@ export async function inspectVault(client, input, deployment = OFFICIAL_DEPLOYME
   return { address, slhKeyHash, mlKeyHash, nonce };
 }
 
-async function gasPayer(provider) {
+async function gasPayer(provider, chainId) {
   if (!provider?.request) throw new Error('Connect an Ethereum wallet to pay network gas.');
   const [account] = await provider.request({ method: 'eth_requestAccounts' });
   if (!account) throw new Error('No gas-paying account selected.');
-  if ((await provider.request({ method: 'eth_chainId' })) !== '0x1')
-    throw new Error('Switch your wallet to Ethereum mainnet.');
+  if ((await provider.request({ method: 'eth_chainId' })) !== toHex(chainId))
+    throw new Error(`Switch your wallet to ${networkName(chainId)}.`);
   return checkedAddress(account);
 }
 
-async function send(client, provider, from, to, data, value) {
+async function send(client, provider, from, to, data, value, expectedChainId) {
   const tx = { account: from, to, data, value };
   await client.call(tx);
   const estimate = await client.estimateGas(tx);
@@ -211,7 +212,11 @@ async function send(client, provider, from, to, data, value) {
     provider.request({ method: 'eth_accounts' }),
     provider.request({ method: 'eth_chainId' }),
   ]);
-  if (chainId !== '0x1' || !accounts.length || checkedAddress(accounts[0]) !== from) {
+  if (
+    chainId !== toHex(expectedChainId) ||
+    !accounts.length ||
+    checkedAddress(accounts[0]) !== from
+  ) {
     throw new Error('The wallet account or network changed. Review the transaction again.');
   }
   return hex(
@@ -219,7 +224,7 @@ async function send(client, provider, from, to, data, value) {
       method: 'eth_sendTransaction',
       params: [
         {
-          chainId: '0x1',
+          chainId,
           from,
           to,
           data,
@@ -239,9 +244,9 @@ export async function createVault(client, provider, keys, deployment = OFFICIAL_
   const address = await checkedPrediction(client, keys, d);
   const code = await client.getCode({ address });
   if (code && code !== '0x') throw new Error('This vault already exists. Open it instead.');
-  const payer = await gasPayer(provider);
+  const payer = await gasPayer(provider, d.chainId);
   const data = encodeFunctionData({ abi: factoryAbi, functionName: 'createVault', args });
-  const hash = await send(client, provider, payer, d.factory, data, CREATION_FEE);
+  const hash = await send(client, provider, payer, d.factory, data, CREATION_FEE, d.chainId);
   const receipt = await client.waitForTransactionReceipt({ hash });
   const created = receipt.logs.some((log) => {
     if (getAddress(log.address) !== getAddress(d.factory)) return false;
@@ -290,12 +295,12 @@ export function normalizeWithdrawal(input) {
   return w;
 }
 
-export function withdrawalDigest(vault, withdrawal) {
+export function withdrawalDigest(vault, withdrawal, chainId = NETWORK.id) {
   return hashTypedData({
     domain: {
       name: 'BrainPQVault',
       version: '1',
-      chainId: 1,
+      chainId,
       verifyingContract: checkedAddress(vault),
     },
     types: { Withdrawal: fields },
@@ -304,15 +309,15 @@ export function withdrawalDigest(vault, withdrawal) {
   });
 }
 
-export function makeSignedPackage(vault, withdrawal, proofs) {
+export function makeSignedPackage(vault, withdrawal, proofs, chainId = NETWORK.id) {
   const w = normalizeWithdrawal(withdrawal);
   const address = checkedAddress(vault);
   return {
     format: PACKAGE_FORMAT,
-    chainId: 1,
+    chainId,
     vault: address,
     withdrawal: w,
-    digest: withdrawalDigest(address, w),
+    digest: withdrawalDigest(address, w, chainId),
     slhKey: hex(proofs.slhKey, 32, 'SLH public key'),
     mlKey: hex(proofs.mlKey, 1312, 'ML public key'),
     slhSignature: hex(proofs.slhSignature, 7856, 'SLH signature'),
@@ -320,13 +325,15 @@ export function makeSignedPackage(vault, withdrawal, proofs) {
   };
 }
 
-export function parseSignedPackage(input) {
+export function parseSignedPackage(input, expectedChainId = NETWORK.id) {
   if (typeof input === 'string' && input.length > 48_000)
     throw new Error('The authorization file is too large.');
   const p = typeof input === 'string' ? JSON.parse(input) : input;
-  if (!p || p.format !== PACKAGE_FORMAT || p.chainId !== 1)
-    throw new Error('Select a BrainPQ mainnet withdrawal authorization.');
-  const pkg = makeSignedPackage(p.vault, p.withdrawal, p);
+  if (!p || p.format !== PACKAGE_FORMAT || p.chainId !== expectedChainId)
+    throw new Error(
+      `Select a BrainPQ withdrawal authorization for ${networkName(expectedChainId)}.`,
+    );
+  const pkg = makeSignedPackage(p.vault, p.withdrawal, p, expectedChainId);
   if (pkg.digest !== p.digest)
     throw new Error('The withdrawal fields do not match the signed digest.');
   const message = hexToBytes(pkg.digest);
@@ -340,8 +347,9 @@ export function parseSignedPackage(input) {
 }
 
 export async function submitWithdrawal(client, provider, input, deployment = OFFICIAL_DEPLOYMENT) {
-  const p = parseSignedPackage(input);
-  const v = await inspectVault(client, p.vault, deployment);
+  const d = official(deployment);
+  const p = parseSignedPackage(input, d.chainId);
+  const v = await inspectVault(client, p.vault, d);
   if (v.slhKeyHash !== keccak256(p.slhKey) || v.mlKeyHash !== keccak256(p.mlKey))
     throw new Error('The signatures belong to a different vault.');
   if (v.nonce !== BigInt(p.withdrawal.nonce))
@@ -356,11 +364,11 @@ export async function submitWithdrawal(client, provider, input, deployment = OFF
     throw new Error('The contract and client disagree on the withdrawal digest.');
   if ((await client.getBlock()).timestamp > BigInt(p.withdrawal.deadline))
     throw new Error('The authorization has expired.');
-  const payer = await gasPayer(provider);
+  const payer = await gasPayer(provider, d.chainId);
   const data = encodeFunctionData({
     abi: vaultAbi,
     functionName: 'withdraw',
     args: [p.withdrawal, p.slhKey, p.slhSignature, p.mlKey, p.mlSignature],
   });
-  return send(client, provider, payer, p.vault, data, 0n);
+  return send(client, provider, payer, p.vault, data, 0n, d.chainId);
 }

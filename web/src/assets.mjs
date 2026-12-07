@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BUSL-1.1
 import { decodeEventLog, padHex, parseAbi, parseAbiItem, toEventSelector } from 'viem';
+import { NETWORK } from './network.mjs';
 import { checkedAddress } from './chain.mjs';
 
 const tokenAbi = parseAbi([
@@ -36,7 +37,7 @@ export function manualAsset(kind, contract, tokenId = '0') {
 export async function readAsset(client, vault, asset) {
   const a = manualAsset(asset.kind, asset.contract, asset.tokenId);
   const address = checkedAddress(vault);
-  if ((await client.getChainId()) !== 1) throw new Error('Connect to Ethereum mainnet.');
+  if ((await client.getChainId()) !== NETWORK.id) throw new Error(`Connect to ${NETWORK.name}.`);
   const call = (fn, args) =>
     client.readContract({ address: a.contract, abi: tokenAbi, functionName: fn, args });
   const [balance, decimals, symbol] = await Promise.all([
@@ -85,7 +86,7 @@ function receivedItems(log, paddedRecipient) {
 export async function scanReceived(client, vault, startBlock) {
   const padded = padHex(checkedAddress(vault).toLowerCase(), { size: 32 });
   if (!/^(0|[1-9]\d*)$/.test(String(startBlock))) throw new Error('Invalid discovery start block.');
-  if ((await client.getChainId()) !== 1) throw new Error('Connect to Ethereum mainnet.');
+  if ((await client.getChainId()) !== NETWORK.id) throw new Error(`Connect to ${NETWORK.name}.`);
   const start = BigInt(startBlock);
   const tip = (await client.getBlock({ blockTag: 'finalized' })).number;
   if (start > tip) return { assets: [], nextBlock: start, complete: true };

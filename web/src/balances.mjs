@@ -1,18 +1,32 @@
 // SPDX-License-Identifier: BUSL-1.1
+import { NETWORK, networkName } from './network.mjs';
+
+const ether = { symbol: 'ETH', decimals: 18, contract: null };
 
 export const MAINNET_ASSETS = [
-  { symbol: 'ETH', decimals: 18, contract: null },
+  ether,
   { symbol: 'USDC', decimals: 6, contract: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48' },
   { symbol: 'USDT', decimals: 6, contract: '0xdac17f958d2ee523a2206206994597c13d831ec7' },
   { symbol: 'DAI', decimals: 18, contract: '0x6b175474e89094c44da98b954eedeac495271d0f' },
 ];
 
+// Circle publishes a distinct testnet USDC contract for Ethereum Sepolia.
+const SEPOLIA_ASSETS = [
+  ether,
+  { symbol: 'USDC', decimals: 6, contract: '0x1c7d4b196cb0c7b01d743fbc6116a902379c7238' },
+];
+export function assetsForNetwork(chainId = NETWORK.id) {
+  if (chainId === 11155111) return SEPOLIA_ASSETS;
+  if (chainId === 1) return MAINNET_ASSETS;
+  throw new Error('Unsupported asset network.');
+}
+
 const quantity = /^0x(?:0|[1-9a-f][0-9a-f]{0,63})$/i;
 const uint256Word = /^0x[0-9a-f]{64}$/i;
 
-async function requireMainnet(provider) {
-  if (await provider.request({ method: 'eth_chainId' }) !== '0x1') {
-    throw new Error('Select Ethereum mainnet to read balances.');
+async function requireNetwork(provider, chainId) {
+  if (await provider.request({ method: 'eth_chainId' }) !== '0x' + chainId.toString(16)) {
+    throw new Error(`Connect to ${networkName(chainId)} to read these balances.`);
   }
 }
 
@@ -22,11 +36,11 @@ async function requireMainnet(provider) {
  * balance: bigint | null, error: string | null }> }. Balances are in base units.
  * A failed asset has a null balance. Address, chain, and block errors reject the read.
  */
-export async function readMainnetBalances(provider, address) {
+export async function readBalances(provider, address, chainId = NETWORK.id) {
   if (typeof address !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(address)) {
     throw new TypeError('Expected a 20-byte Ethereum address.');
   }
-  await requireMainnet(provider);
+  await requireNetwork(provider, chainId);
   const block = await provider.request({ method: 'eth_blockNumber' });
   if (typeof block !== 'string' || !quantity.test(block)) {
     throw new Error('Invalid Ethereum block number.');
@@ -34,7 +48,7 @@ export async function readMainnetBalances(provider, address) {
 
   // balanceOf(address) takes one left-padded ABI word.
   const data = '0x70a08231' + address.slice(2).toLowerCase().padStart(64, '0');
-  const balances = await Promise.all(MAINNET_ASSETS.map(async (asset) => {
+  const balances = await Promise.all(assetsForNetwork(chainId).map(async (asset) => {
     try {
       const result = asset.contract === null
         ? await provider.request({ method: 'eth_getBalance', params: [address, block] })
@@ -50,6 +64,8 @@ export async function readMainnetBalances(provider, address) {
   }));
 
   // A wallet provider can switch chains while the four requests are in flight.
-  await requireMainnet(provider);
+  await requireNetwork(provider, chainId);
   return { blockNumber: BigInt(block), balances };
 }
+
+export const readMainnetBalances = (provider, address) => readBalances(provider, address, 1);

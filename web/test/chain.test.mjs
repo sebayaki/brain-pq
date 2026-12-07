@@ -13,6 +13,7 @@ import {
   parseAbiItem,
   zeroAddress,
 } from 'viem';
+import { NETWORK, CHAIN_HEX } from '../src/network.mjs';
 import {
   CREATION_FEE,
   TREASURY,
@@ -51,17 +52,20 @@ const proofs = {
 const keys = { slhKeyHash: keccak256(proofs.slhKey), mlKeyHash: keccak256(proofs.mlKey) };
 
 test('matches the independently signed Solidity fork withdrawal digest', () => {
-  assert.equal(withdrawalDigest(vault, withdrawal), reference);
-  const pkg = makeSignedPackage(vault, withdrawal, proofs);
-  assert.deepEqual(parseSignedPackage(JSON.stringify(pkg)), pkg);
+  assert.equal(withdrawalDigest(vault, withdrawal, 1), reference);
+  assert.notEqual(withdrawalDigest(vault, withdrawal), reference);
+  const pkg = makeSignedPackage(vault, withdrawal, proofs, 1);
+  assert.throws(() => parseSignedPackage(pkg), /Sepolia/);
+  const readMainnet = (input) => parseSignedPackage(input, 1);
+  assert.deepEqual(readMainnet(JSON.stringify(pkg)), pkg);
   assert.throws(
-    () => parseSignedPackage({ ...pkg, withdrawal: { ...withdrawal, amount: '124' } }),
+    () => readMainnet({ ...pkg, withdrawal: { ...withdrawal, amount: '124' } }),
     /digest/,
   );
-  assert.throws(() => parseSignedPackage({ ...pkg, chainId: 2 }), /mainnet/);
-  assert.throws(() => parseSignedPackage({ ...pkg, mlSignature: '0xaabb' }), /ML signature/);
+  assert.throws(() => readMainnet({ ...pkg, chainId: 2 }), /mainnet/);
+  assert.throws(() => readMainnet({ ...pkg, mlSignature: '0xaabb' }), /ML signature/);
   assert.throws(
-    () => parseSignedPackage({ ...pkg, mlSignature: '0x' + '00'.repeat(2420) }),
+    () => readMainnet({ ...pkg, mlSignature: '0x' + '00'.repeat(2420) }),
     /signatures are invalid/,
   );
 });
@@ -87,21 +91,21 @@ test('enforces canonical integer widths and asset shapes for offline signing', (
 });
 
 test('unreleased build disables prediction, creation and broadcast before any RPC call', async () => {
-  assert.throws(() => predictVault(keys), /not been released/);
-  await assert.rejects(createVault(null, null, keys), /not been released/);
-  await assert.rejects(inspectVault(null, vault), /not been released/);
+  assert.throws(() => predictVault(keys, null), /not been released/);
+  await assert.rejects(createVault(null, null, keys, null), /not been released/);
+  await assert.rejects(inspectVault(null, vault, null), /not been released/);
   await assert.rejects(
-    submitWithdrawal(null, null, makeSignedPackage(vault, withdrawal, proofs)),
+    submitWithdrawal(null, null, makeSignedPackage(vault, withdrawal, proofs), null),
     /not been released/,
   );
 });
 
 const addr = (n) => getAddress('0x' + n.toString(16).padStart(40, '0'));
 const txHash = '0x' + 'da'.repeat(32);
-function setup(pair = keys) {
+function setup(pair = keys, chainId = NETWORK.id) {
   const hash = keccak256('0x6010');
   const d = {
-    chainId: 1,
+    chainId,
     factory: addr(1),
     slhVerifier: addr(2),
     mlVerifier: addr(3),
@@ -120,11 +124,11 @@ function setup(pair = keys) {
     predictVault: predicted,
     ...pair,
     nonce: 0n,
-    withdrawalDigest: withdrawalDigest(predicted, withdrawal),
+    withdrawalDigest: withdrawalDigest(predicted, withdrawal, chainId),
   };
   const calls = [];
   const client = {
-    getChainId: async () => 1,
+    getChainId: async () => chainId,
     getCode: async () => '0x6010',
     readContract: async ({ functionName }) => values[functionName],
     getBlock: async () => ({ timestamp: 5n }),
@@ -136,7 +140,7 @@ function setup(pair = keys) {
   const provider = {
     request: async ({ method, params }) => {
       if (method === 'eth_requestAccounts' || method === 'eth_accounts') return [addr(4)];
-      if (method === 'eth_chainId') return '0x1';
+      if (method === 'eth_chainId') return '0x' + chainId.toString(16);
       if (method === 'eth_sendTransaction') {
         calls.push(['send', params[0]]);
         return txHash;
@@ -167,6 +171,12 @@ test('checks official factory, provenance, nonce, commitments, simulation and wa
   assert.equal(calls[0][0], 'simulate');
   assert.equal(calls[1][1].to, predicted);
   assert.equal(calls[1][1].value, '0x0');
+  assert.equal(calls[1][1].chainId, CHAIN_HEX);
+  await assert.rejects(submitWithdrawal(client, provider, pkg, { ...d, chainId: 1 }), /mainnet/);
+  await assert.rejects(
+    submitWithdrawal({ ...client, getChainId: async () => 1 }, provider, pkg, d),
+    /Connect to Sepolia/,
+  );
   assert.equal(calls[1][1].data, calls[0][1].data);
   values.nonce = 1n;
   await assert.rejects(submitWithdrawal(client, provider, pkg, d), /nonce changed/);
@@ -178,7 +188,7 @@ test('checks official factory, provenance, nonce, commitments, simulation and wa
       {
         request: async ({ method }) =>
           method === 'eth_chainId'
-            ? '0x1'
+            ? CHAIN_HEX
             : method === 'eth_requestAccounts'
               ? [addr(4)]
               : [addr(5)],

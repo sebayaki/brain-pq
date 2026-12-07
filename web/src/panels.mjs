@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 import { formatUnits } from 'viem';
-import { MAINNET_ASSETS } from './balances.mjs';
+import { assetsForNetwork } from './balances.mjs';
+import { NETWORK } from './network.mjs';
 import { describeTransferAmount } from './transfer-request.mjs';
 import { icon } from './icons.mjs';
 
@@ -27,15 +28,20 @@ const fileForm = (type, label) =>
   `<form data-form="${type}"><label class="ws-field"><span>${label}</span><input type="file" name="file" accept=".json,application/json" required></label>
   <div class="ws-actions">${submit('Review file')}</div></form>`;
 const txLink = (hash) =>
-  `<a href="https://etherscan.io/tx/${e(hash)}" target="_blank" rel="noreferrer">View transaction ↗</a>`;
+  `<a href="${NETWORK.blockExplorers.default.url}/tx/${e(hash)}" target="_blank" rel="noreferrer">View transaction ↗</a>`;
 
-function keyDetails(s) {
-  return more(
-    'keys',
-    'Public key fingerprints',
-    `<dl class="ws-list">${row('SLH-DSA', s.keys.slhKeyHash)}${row('ML-DSA', s.keys.mlKeyHash)}</dl>`,
-    s,
-  );
+function keyDetails(keys) {
+  if (!keys) return '';
+  const fingerprint = (name, family, hash, mark) =>
+    `<div class="fingerprint"><dt><svg viewBox="0 0 32 32" aria-hidden="true">${mark}</svg><span><strong>${name}</strong><small>${family}</small></span></dt>
+      <dd><code>${e(hash.slice(0, 2))}<span>${e(hash.slice(2, 34))}</span><wbr><span>${e(hash.slice(34))}</span></code></dd></div>`;
+  const hashTree =
+    '<path d="M4 6l6 9 6-9m0 0 6 9 6-9M10 15l6 9 6-9"/><circle cx="16" cy="24" r="2.5"/>';
+  const lattice =
+    '<path d="M16 4 28 16 16 28 4 16ZM10 10l12 12M22 10 10 22"/><circle cx="16" cy="16" r="2.5"/>';
+  return `<section class="signers" aria-labelledby="fingerprint-title"><h2 id="fingerprint-title">Public key fingerprints</h2>
+    <p>These identify the two post-quantum keys that must sign each withdrawal.</p>
+    <dl>${fingerprint('SLH-DSA', 'Hash-based', keys.slhKeyHash, hashTree)}${fingerprint('ML-DSA', 'Lattice-based', keys.mlKeyHash, lattice)}</dl></section>`;
 }
 
 function identityPanel(s) {
@@ -45,37 +51,35 @@ function identityPanel(s) {
       ? 'Your vault'
       : 'Watched vault'
     : owner
-      ? 'Your keys are ready'
+      ? 'Your signing keys'
       : 'Watched address';
-  const heading = `<header class="ws-heading"><h1 tabindex="-1">${title}</h1>${action(owner ? 'Lock &amp; close' : 'Close', 'exit')}</header>`;
+  const heading = `<header class="ws-heading"><div><div class="network">${icon('eth', 15)} ${e(NETWORK.name)}${NETWORK.testnet ? ' testnet' : ''}</div><h1 tabindex="-1">${title}</h1></div>${action(owner ? 'Lock &amp; close' : 'Close', 'exit')}</header>`;
   if (!s.address || s.mismatch) {
     const body = s.mismatch
       ? 'These keys belong to a different vault. Close this session and check your passphrase and email salt.'
-      : 'Your two keys are ready on this device. Vault creation will open when the official Ethereum factory launches.';
-    return `${heading}<section class="ws-panel"><h2>${s.mismatch ? 'Vault mismatch' : 'Mainnet launch pending'}</h2>${note(body)}${keyDetails(s)}</section>`;
+      : `Both keys are available on this device. Creating a vault on ${NETWORK.name} requires a build with its verified factory address.`;
+    return `${heading}${note(e(body))}`;
   }
   let detail = '',
     controls = '';
   if (s.verified) {
     detail = owner
-      ? 'Both signing keys match this Ethereum vault.'
+      ? 'Both post-quantum signing keys match this vault.'
       : 'Verified BrainPQ vault · Watch only';
     if (!owner) controls = action('Unlock vault', 'unlock');
   } else if (owner && s.absent) {
-    detail =
-      'Create your vault at this address before depositing. The one-time creation fee is 0.01 ETH plus network gas.';
+    detail = `Create your vault at this address before depositing. The one-time fee is 0.01 ${NETWORK.testnet ? NETWORK.name + ' ' : ''}ETH plus network gas.`;
     controls = action('Create vault · 0.01 ETH', 'create', true);
   } else if (owner) {
-    detail =
-      'This address is derived from your keys. Connect to Ethereum to check whether the vault exists.';
+    detail = `This address is derived from your keys. Check ${NETWORK.name} to see whether your vault has been created.`;
     controls = action('Check vault', 'refresh', true);
   } else {
-    detail = 'Read-only Ethereum balances.';
+    detail = `Read-only balances on ${NETWORK.name}.`;
   }
   const address = `<div class="ws-address"><code>${e(s.address)}</code>${s.verified ? action(`${icon('copy', 16)} Copy address`, 'copy') : ''}</div>`;
   return `${heading}<section class="ws-panel"><h2>${owner && !s.verified ? 'Predicted address' : 'Ethereum address'}</h2>
     ${address}${note(detail)}${controls ? `<div class="ws-actions">${controls}</div>` : ''}
-    ${s.createHash ? note(txLink(s.createHash)) : ''}${owner ? keyDetails(s) : ''}</section>`;
+    ${s.createHash ? note(txLink(s.createHash)) : ''}</section>`;
 }
 
 function assetLabel(asset) {
@@ -88,7 +92,7 @@ const currency = {
   DAI: ['Dai', 'dai'],
 };
 function currencyFor(asset) {
-  const match = MAINNET_ASSETS.find(
+  const match = assetsForNetwork().find(
     ({ contract }) => asset.kind <= 1 && contract === (asset.contract?.toLowerCase() ?? null),
   );
   return match && currency[match.symbol];
@@ -163,7 +167,7 @@ function transferPanel(s) {
     const expiry = BigInt(w.deadline);
     const expiryText =
       expiry <= 8640000000000n ? new Date(Number(expiry) * 1000).toLocaleString() : w.deadline;
-    const review = `<dl class="ws-list">${row('Amount', describeTransferAmount(w))}${row('To', w.recipient)}${row('From vault', p.vault)}
+    const review = `<dl class="ws-list">${row('Network', NETWORK.name)}${row('Amount', describeTransferAmount(w))}${row('To', w.recipient)}${row('From vault', p.vault)}
       ${w.kind !== 0 ? row('Token contract', w.token) : ''}${w.kind >= 2 ? row('Token ID', w.tokenId) : ''}${row('Expires', expiryText)}</dl>`;
     let controls;
     if (s.sendHash)
@@ -227,5 +231,5 @@ export function panelMarkup(s) {
       : '';
   return `<div class="vault-workspace ws-page">${identityPanel(s)}
     <p class="ws-feedback" aria-live="polite" role="${s.error ? 'alert' : 'status'}"${status ? '' : ' hidden'}>${e(status)}</p>
-    ${transferPanel(s)}${inventory ? assetsPanel(s) : ''}${files || watchTools ? `<section class="ws-tools">${files}${watchTools}</section>` : ''}</div>`;
+    ${transferPanel(s)}${inventory ? assetsPanel(s) : ''}${keyDetails(s.mode === 'owner' ? s.keys : s.verified)}${files || watchTools ? `<section class="ws-tools">${files}${watchTools}</section>` : ''}</div>`;
 }

@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="only light">
   <meta name="theme-color" content="#f7f6f0">
   <meta name="description" content="Open your personal Ethereum vault with a passphrase. Two independent post-quantum signatures authorize every transfer.">
-  <meta property="og:title" content="BrainPQ — A personal Ethereum vault">
+  <meta property="og:title" content="BrainPQ — A post-quantum Ethereum vault">
   <meta property="og:description" content="Two independent post-quantum signatures authorize every transfer.">
   <meta property="og:type" content="website">
-  <title>BrainPQ · Personal vault</title>
+  <title>BrainPQ · Post-quantum vault</title>
   <link rel="icon" href="{{MARK}}">
   <style>{{STYLES}}</style>
 </head>
-<body>
+<body class="brainpq">
 <a class="skip" href="#main">Skip to vault</a>
 <header class="topbar"><div class="frame top-inner">
   <button class="brand" id="brand-home" aria-label="BrainPQ home"><img src="{{MARK}}" width="43" height="43" alt=""><span>Brain<span class="brand-pq">PQ</span></span></button>
@@ -22,9 +22,9 @@
 <main id="main" class="frame" tabindex="-1">
   <section id="home">
     <div class="intro">
-      <div class="network"><i data-icon="eth"></i>Ethereum Mainnet</div>
-      <h1>A vault with <br><em>two signatures.</em></h1>
-      <p class="intro-copy">One passphrase restores both signing keys. Your vault requires both signatures to release funds.</p>
+      <div class="network"><i data-icon="eth"></i><span data-network></span></div>
+      <h1>A post-quantum <br><em>Ethereum vault.</em></h1>
+      <p class="intro-copy">One passphrase recovers two signing keys. Every withdrawal requires a hash-based signature and a lattice-based signature.</p>
       <figure class="diagram"><img id="signature-diagram" src="{{DIAGRAM}}" alt="Hash-based SLH-DSA and lattice-based ML-DSA signatures must both approve the same withdrawal."></figure>
     </div>
     <section class="entry" aria-labelledby="entry-title">
@@ -51,7 +51,7 @@
       </div>
       <div id="watch-panel" role="tabpanel" aria-labelledby="watch-tab" hidden>
         <form id="watch-form"><div class="field"><label for="watch-address">Ethereum address</label><input id="watch-address" placeholder="0x…" required autocomplete="off" spellcheck="false" autocapitalize="none"></div>
-        <p class="hint">View balances and collectibles using a public address.</p>
+        <p class="hint">View balances and collectibles on <span data-network></span> with a public address.</p>
         <button class="primary continue" type="submit">View holdings <i data-icon="arrow"></i></button></form>
         <button id="saved" class="saved-link" type="button" hidden>Open a saved address <i data-icon="arrow"></i></button>
       </div>
@@ -60,12 +60,13 @@
   </section>
   <section id="workspace-page" hidden></section>
 </main>
-<footer class="frame footer"><span class="build-state"><span class="research-dot"></span>Research preview <span class="foot-divider">/</span> <span id="release-status">Mainnet launch pending</span></span><a href="https://github.com/sebayaki/brain-pq" target="_blank" rel="noreferrer">Source code <i data-icon="upRight"></i></a></footer>
+<footer class="frame footer"><span class="build-state"><span class="research-dot"></span>Research preview <span class="foot-divider">/</span> <span data-network></span></span><a href="https://github.com/sebayaki/brain-pq" target="_blank" rel="noreferrer">Source code <i data-icon="upRight"></i></a></footer>
 <dialog id="guide"><div class="dialog-head"><h2>Vault guide</h2><button id="guide-close" class="icon-btn" aria-label="Close guide"><i data-icon="close"></i></button></div>
 <details open><summary>Opening and recovering a vault</summary><p>Use the same passphrase and email salt each time. Both signing keys are derived locally. Keep the original inputs private. Someone who guesses them can recover both keys.</p></details>
+<details><summary>Why two post-quantum signatures?</summary><p>SLH-DSA uses a hash tree. ML-DSA uses a lattice. Each signs the same withdrawal, and the vault checks both signatures. The two public key fingerprints identify the keys your passphrase recovers.</p></details>
 <details><summary>Watching an address</summary><p>Open a public address to see its assets. Your watchlist stays in this browser. A public address alone gives read-only access.</p></details>
 <details><summary>Sending and signing offline</summary><p>Select an asset in a deployed BrainPQ vault. The connected device reads the next withdrawal number and prepares a request valid for one hour. For offline signing, move the request file to the device holding your keys. Review the recipient and amount before signing, then bring the signed file back to submit.</p></details>
-<details><summary>Deployment and fees</summary><p><span id="factory-status">The official Ethereum mainnet factory is awaiting release. Creation will cost 0.01 ETH plus network gas.</span> Deposits and withdrawals carry no BrainPQ fee. The contracts have not been independently audited.</p></details>
+<details><summary>Deployment and fees</summary><p><span id="factory-status">The factory address is available in a build with a verified deployment.</span> Deposits and withdrawals carry no BrainPQ fee. The contracts have not been independently audited.</p></details>
 <details><summary>Licenses and notices</summary><pre class="license-notes">{{NOTICES}}</pre></details></dialog>
 <div id="toast" role="status" hidden></div>
 <script id="key-worker" type="application/octet-stream">{{WORKER}}</script>

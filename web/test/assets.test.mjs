@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { encodeAbiParameters, padHex, toEventSelector, toHex, zeroAddress } from 'viem';
+import { NETWORK } from '../src/network.mjs';
 import { manualAsset, readAsset, scanReceived } from '../src/assets.mjs';
 
 const vault = '0x0000000000000000000000000000000000000011';
@@ -16,7 +17,7 @@ test('normalizes manual assets and rechecks ownership and metadata from the toke
   assert.throws(() => manualAsset(3, token, -1), /ID/);
   assert.throws(() => manualAsset(3, token, 2n ** 256n), /ID/);
   const c = {
-    getChainId: async () => 1,
+    getChainId: async () => NETWORK.id,
     readContract: async ({ functionName }) =>
       ({ ownerOf: vault, symbol: '<script>' })[functionName],
   };
@@ -46,7 +47,7 @@ test('reads ERC20, ERC721 and ERC1155 logs by recipient and paginates finalized 
     { address: token, topics: [transfer, sender, sender, toHex(4n, { size: 32 })], data: '0x' },
   ];
   const c = {
-    getChainId: async () => 1,
+    getChainId: async () => NETWORK.id,
     getBlock: async ({ blockTag }) => {
       assert.equal(blockTag, 'finalized');
       return { number: 2500n };
@@ -94,7 +95,7 @@ test('reads ERC20, ERC721 and ERC1155 logs by recipient and paginates finalized 
 
 test('RPC failures keep the caller cursor retryable and bounded range errors shrink the request', async () => {
   const c = {
-    getChainId: async () => 1,
+    getChainId: async () => NETWORK.id,
     getBlock: async () => ({ number: 5000n }),
     request: async ({ params: [p] }) => {
       if (BigInt(p.toBlock) - BigInt(p.fromBlock) > 100n) throw Error('block range too wide');

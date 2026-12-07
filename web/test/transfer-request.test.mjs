@@ -79,6 +79,19 @@ test('prepares from a verified deployed vault and round-trips an offline request
 
 test('requires canonical provenance, matching signing keys, digest and a valid deadline', async () => {
   const request = await prepare();
+  assert.throws(
+    () => parseTransferRequest(request, { ...deployment, chainId: 11155111 }, now),
+    /Sepolia/,
+  );
+  assert.throws(
+    () =>
+      parseTransferRequest(
+        { ...request, chainId: 11155111 },
+        { ...deployment, chainId: 11155111 },
+        now,
+      ),
+    /digest/,
+  );
   const wrong = { ...keys, mlKeyHash: keccak256('0x23') };
   const otherVault = predictVault(wrong, deployment);
   assert.throws(() => authorizeTransferRequest(request, wrong, deployment, now), /different vault/);
@@ -92,7 +105,7 @@ test('requires canonical provenance, matching signing keys, digest and a valid d
         {
           ...request,
           vault: otherVault,
-          digest: withdrawalDigest(otherVault, request.withdrawal),
+          digest: withdrawalDigest(otherVault, request.withdrawal, deployment.chainId),
         },
         deployment,
         now,
@@ -117,15 +130,19 @@ test('requires canonical provenance, matching signing keys, digest and a valid d
   assert.throws(
     () =>
       parseTransferRequest(
-        { ...request, withdrawal: extended, digest: withdrawalDigest(vault, extended) },
+        {
+          ...request,
+          withdrawal: extended,
+          digest: withdrawalDigest(vault, extended, deployment.chainId),
+        },
         deployment,
         now,
       ),
     /one-hour/,
   );
-  assert.throws(() => parseTransferRequest(request), /not been released/);
+  assert.throws(() => parseTransferRequest(request, null), /not been released/);
   await assert.rejects(
-    prepareTransferRequest(null, { vault, asset: eth, recipient, amount: '1' }),
+    prepareTransferRequest(null, { vault, asset: eth, recipient, amount: '1' }, null),
     /not been released/,
   );
 });
@@ -139,14 +156,17 @@ test('rejects additional metadata, incorrect version, unsafe numeric inputs and 
     { ...request, withdrawal: { ...request.withdrawal, decimals: 18 } },
     { ...request, withdrawal: { ...request.withdrawal, amount: Number.MAX_SAFE_INTEGER + 1 } },
   ])
-    assert.throws(() => parseTransferRequest(invalid, deployment, now), /mainnet transfer request/);
+    assert.throws(
+      () => parseTransferRequest(invalid, deployment, now),
+      /transfer request for Ethereum mainnet/,
+    );
   assert.throws(() => parseTransferRequest(' '.repeat(4097), deployment, now), /too large/);
 });
 
 test('keeps amounts exact, binds token identity and uses trusted metadata for review', async () => {
   const stable = await prepare({ ...usdc, decimals: 18, symbol: 'XYZ' }, '1.000001');
   assert.equal(stable.withdrawal.amount, '1000001');
-  assert.equal(describeTransferAmount(stable.withdrawal), '1.000001 USDC');
+  assert.equal(describeTransferAmount(stable.withdrawal, deployment.chainId), '1.000001 USDC');
   const token = { ...usdc, contract: address('ace'), kind: 1, decimals: 2, symbol: 'ETH' };
   const fractional = await prepare(token, '.01');
   assert.equal(fractional.withdrawal.amount, '1');

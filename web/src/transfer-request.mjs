@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 import { formatUnits, zeroAddress } from 'viem';
-import { MAINNET_ASSETS } from './balances.mjs';
+import { NETWORK, networkName } from './network.mjs';
+import { assetsForNetwork } from './balances.mjs';
 import {
   OFFICIAL_DEPLOYMENT,
   checkedAddress,
@@ -23,8 +24,8 @@ const requestFields = [
 ];
 const transferFields = ['kind', 'token', 'recipient', 'amount', 'tokenId', 'nonce', 'deadline'];
 
-function knownAsset(kind, token) {
-  return MAINNET_ASSETS.find((asset) =>
+function knownAsset(kind, token, chainId) {
+  return assetsForNetwork(chainId).find((asset) =>
     kind === 0 ? asset.contract === null : kind === 1 && asset.contract === token.toLowerCase(),
   );
 }
@@ -54,7 +55,8 @@ export async function prepareTransferRequest(
   const v = await inspectVault(client, vault, deployment);
   const kind = asset.kind ?? (asset.contract === null ? 0 : 1);
   const token = kind === 0 ? zeroAddress : checkedAddress(asset.contract);
-  const decimals = kind < 2 ? (knownAsset(kind, token)?.decimals ?? asset.decimals ?? 0) : 0;
+  const decimals =
+    kind < 2 ? (knownAsset(kind, token, deployment.chainId)?.decimals ?? asset.decimals ?? 0) : 0;
   const quantity = kind === 2 ? 1n : baseUnits(amount, decimals);
   if (typeof asset.balance !== 'bigint' || quantity > asset.balance) {
     throw new Error('The amount exceeds the available balance or the balance is unavailable.');
@@ -70,12 +72,12 @@ export async function prepareTransferRequest(
   });
   return {
     format: FORMAT,
-    chainId: 1,
+    chainId: deployment.chainId,
     vault: v.address,
     slhKeyHash: v.slhKeyHash,
     mlKeyHash: v.mlKeyHash,
     withdrawal,
-    digest: withdrawalDigest(v.address, withdrawal),
+    digest: withdrawalDigest(v.address, withdrawal, deployment.chainId),
   };
 }
 
@@ -89,27 +91,26 @@ function hasFields(value, fields) {
 }
 
 export function parseTransferRequest(input, deployment = OFFICIAL_DEPLOYMENT, now = Date.now()) {
-  if (deployment?.chainId !== 1)
-    throw new Error('The official mainnet factory has not been released.');
+  if (!deployment) throw new Error(`The ${NETWORK.name} deployment has not been released.`);
   if (typeof input === 'string' && input.length > 4096)
     throw new Error('The transfer request is too large.');
   const p = typeof input === 'string' ? JSON.parse(input) : input;
   if (
     !hasFields(p, requestFields) ||
     p.format !== FORMAT ||
-    p.chainId !== 1 ||
+    p.chainId !== deployment.chainId ||
     !hasFields(p.withdrawal, transferFields) ||
     typeof p.withdrawal.kind !== 'number' ||
     !transferFields.slice(1).every((key) => typeof p.withdrawal[key] === 'string')
   ) {
-    throw new Error('Select a BrainPQ mainnet transfer request.');
+    throw new Error(`Select a BrainPQ transfer request for ${networkName(deployment.chainId)}.`);
   }
   const vault = checkedAddress(p.vault);
   if (predictVault(p, deployment) !== vault) {
     throw new Error('The request does not match its official vault address.');
   }
   const withdrawal = normalizeWithdrawal(p.withdrawal);
-  if (withdrawalDigest(vault, withdrawal) !== p.digest)
+  if (withdrawalDigest(vault, withdrawal, deployment.chainId) !== p.digest)
     throw new Error('The request digest does not match.');
   const remaining = BigInt(withdrawal.deadline) - BigInt(Math.floor(now / 1000));
   if (remaining <= 0n) throw new Error('This request has expired. Prepare a fresh transfer.');
@@ -140,9 +141,9 @@ export function authorizeTransferRequest(
   return request;
 }
 
-export function describeTransferAmount(withdrawal) {
+export function describeTransferAmount(withdrawal, chainId = NETWORK.id) {
   const { amount, kind, token } = normalizeWithdrawal(withdrawal);
-  const asset = knownAsset(kind, token);
+  const asset = knownAsset(kind, token, chainId);
   if (asset) return formatUnits(BigInt(amount), asset.decimals) + ' ' + asset.symbol;
   if (kind === 2) return '1 NFT';
   return [amount, kind === 1 ? 'base' : '', amount === '1' ? 'unit' : 'units']
