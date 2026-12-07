@@ -33,7 +33,7 @@ BrainPQ pairs **SLH-DSA-SHA2-128s** (hash-based) with **ML-DSA-44** (lattice-bas
 
 ### Open the client
 
-With Node.js 26.14.0, run `npm ci` followed by `npm run build`. Open `dist/index.html` directly or host it on GitHub Pages. Choose **Offline Client** to save the self-contained HTML file. The footer shows its release version. To recover a vault created with a 1.x client, use that release’s offline HTML. The [derivation profile](docs/derivation.md) includes a public recovery vector.
+With Node.js 26.14.0, run `npm ci` followed by `npm run build`. Open `dist/index.html` directly or host it on GitHub Pages. Choose **Offline Client** to save the self-contained HTML file. The footer shows its release version. The [derivation profile](docs/derivation.md) includes a public recovery vector.
 
 ### License
 
