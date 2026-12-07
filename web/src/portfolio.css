@@ -137,7 +137,6 @@
 }
 .pf-address > div {
   display: flex;
-  gap: 8px;
   align-items: center;
 }
 .pf-address code {
@@ -153,44 +152,113 @@
   flex: none;
   display: grid;
   place-items: center;
-  color: #e6f2de;
-  border: 1px solid #60846c;
+  position: relative;
+  isolation: isolate;
+  width: 44px;
+  height: 44px;
+  color: #d1e4d7;
+}
+.pf-icon-button::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 9px;
   border-radius: 5px;
-  min-width: 44px;
-  min-height: 44px;
 }
 .pf-icon-button[data-copied='false'] svg:last-child,
 .pf-icon-button[data-copied='true'] svg:first-child {
   display: none;
 }
-.pf-icon-button[data-copied='true'] {
-  color: #e1f2ce;
-  background: #2c634e;
+.pf-icon-button:not(:disabled):hover,
+.pf-icon-button[data-copied='true'],
+.pf-icon-button:focus-visible {
+  color: #fff;
+}
+.pf-icon-button:not(:disabled):hover::before,
+.pf-icon-button[data-copied='true']::before,
+.pf-icon-button:focus-visible::before {
+  background: #316650;
+}
+.pf-icon-button:focus-visible {
+  outline: 0;
+}
+.pf-icon-button:focus-visible::before {
+  outline: 2px solid #d9edc5;
+  outline-offset: 2px;
+}
+.pf-creation {
+  --creation-inset: clamp(20px, 3.2vw, 36px);
+  overflow: hidden;
+  border: 1px solid var(--pf-rule);
+  border-radius: 14px;
+  background: var(--pf-surface);
+}
+.pf-creation-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px 24px;
+  padding: 25px var(--creation-inset) 24px;
+  color: #f7faf0;
+  background: var(--deep);
+}
+.pf-creation-status {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #d8ebcd;
+  font: 550 12px/1.35 var(--sans);
+}
+.pf-creation-status::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #b5da9c;
+}
+.pf-creation .pf-address code {
+  font-size: clamp(14px, 1.4vw, 18px);
+}
+.pf-creation-main .pf-button {
+  align-self: end;
+  flex-direction: row-reverse;
+  min-height: 44px;
+  gap: 12px;
+  padding-inline: 18px;
+}
+.pf-creation-main .pf-link {
+  grid-column: 1 / -1;
 }
 .pf-creation-roles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px 36px;
-  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   margin: 0;
+  padding: 24px var(--creation-inset);
 }
 .pf-creation-roles > div {
-  flex: 1 1 230px;
-  max-width: 32ch;
+  padding-inline-end: var(--creation-inset);
+}
+.pf-creation-roles > div + div {
+  border-inline-start: 1px solid var(--pf-rule);
+  padding: 0 0 0 var(--creation-inset);
 }
 .pf-creation-roles dt {
-  margin-bottom: 4px;
-  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  font: 400 22px/1.2 var(--serif);
+  letter-spacing: -0.035em;
+}
+.pf-creation-roles dt svg {
+  color: var(--pine);
 }
 .pf-creation-roles dd {
-  margin: 0;
-  color: #e1eadd;
-  font-size: 14px;
-  line-height: 1.5;
-}
-.pf-icon-button:not(:disabled):hover {
-  color: #fff;
-  background: #2c634e;
+  margin: 7px 0 0 31px;
+  max-width: 42ch;
+  color: var(--quiet);
+  font: 14px/1.55 var(--sans);
 }
 .pf-account .pf-button {
   border-radius: 5px;
@@ -727,6 +795,32 @@
     padding-left: 18px;
   }
 }
+@media (max-width: 700px) {
+  .pf-creation-main,
+  .pf-creation-roles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pf-creation-main {
+    justify-items: start;
+    row-gap: 12px;
+    padding-block: 20px;
+  }
+  .pf-creation-main .pf-button svg {
+    display: block;
+  }
+  .pf-creation-roles {
+    padding-block: 18px;
+    gap: 16px;
+  }
+  .pf-creation-roles > div {
+    padding: 0;
+  }
+  .pf-creation-roles > div + div {
+    border-inline-start: 0;
+    border-top: 1px solid var(--pf-rule);
+    padding: 16px 0 0;
+  }
+}
 @media (max-width: 640px) {
   .vault-workspace .pf-heading {
     display: block;
@@ -763,9 +857,6 @@
   }
   .pf-address code {
     font-size: 13px;
-  }
-  .pf-address > div {
-    align-items: flex-start;
   }
   .pf-signers dl {
     grid-template-columns: minmax(0, 1fr);
@@ -831,6 +922,7 @@
 }
 @media (forced-colors: active) {
   .pf-account,
+  .pf-creation,
   .pf-button,
   .pf-segment input:checked + span,
   .pf-signers .fingerprint,
