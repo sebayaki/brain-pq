@@ -35,6 +35,16 @@ contract BrainPQVault {
         uint256 deadline;
     }
 
+    /// @notice One call made by the vault, for assets that a withdrawal cannot move.
+    struct Call {
+        address target;
+        uint256 value;
+        bytes data;
+        address submitter;
+        uint256 nonce;
+        uint256 deadline;
+    }
+
     error InvalidVerifiers();
     error InvalidKeyCommitment();
     error InvalidNonce();
@@ -43,6 +53,9 @@ contract BrainPQVault {
     error InvalidSLHSignature();
     error InvalidMLSignature();
     error TransferFailed();
+    error InvalidCall();
+    error CallFailed();
+    error Reentrancy();
 
     event Withdrawn(
         uint256 indexed nonce,
@@ -52,18 +65,30 @@ contract BrainPQVault {
         uint256 amount,
         uint256 tokenId
     );
+    event Called(uint256 indexed nonce, address indexed target, uint256 value, bytes data);
 
     bytes32 private constant DOMAIN_TYPEHASH =
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
     bytes32 private constant WITHDRAWAL_TYPEHASH = keccak256(
         "Withdrawal(uint8 kind,address token,address recipient,uint256 amount,uint256 tokenId,uint256 nonce,uint256 deadline)"
     );
+    bytes32 private constant CALL_TYPEHASH =
+        keccak256("Call(address target,uint256 value,bytes data,address submitter,uint256 nonce,uint256 deadline)");
 
     IPQVerifier public immutable slhVerifier;
     IPQVerifier public immutable mlVerifier;
     bytes32 public immutable slhKeyHash;
     bytes32 public immutable mlKeyHash;
     uint256 public nonce;
+    bool private transient running;
+
+    /// @dev A transfer or call can run code elsewhere. While it does, no other withdrawal or call may start.
+    modifier nonReentrant() {
+        if (running) revert Reentrancy();
+        running = true;
+        _;
+        running = false;
+    }
 
     constructor(IPQVerifier slhVerifier_, IPQVerifier mlVerifier_, bytes32 slhKeyHash_, bytes32 mlKeyHash_) {
         if (
@@ -83,11 +108,21 @@ contract BrainPQVault {
 
     /// @notice The message bytes for both pure signature schemes, with an empty signing context.
     function withdrawalDigest(Withdrawal calldata w) public view returns (bytes32) {
+        // All fields are static, so the tuple has the same ABI encoding as its fields in order.
+        return _digest(keccak256(abi.encode(WITHDRAWAL_TYPEHASH, w)));
+    }
+
+    /// @notice The message bytes that both keys sign to authorize a call.
+    function callDigest(Call calldata c) public view returns (bytes32) {
+        return _digest(
+            keccak256(abi.encode(CALL_TYPEHASH, c.target, c.value, keccak256(c.data), c.submitter, c.nonce, c.deadline))
+        );
+    }
+
+    function _digest(bytes32 structHash) private view returns (bytes32) {
         bytes32 domain = keccak256(
             abi.encode(DOMAIN_TYPEHASH, keccak256("BrainPQVault"), keccak256("1"), block.chainid, address(this))
         );
-        // All fields are static, so the tuple has the same ABI encoding as its fields in order.
-        bytes32 structHash = keccak256(abi.encode(WITHDRAWAL_TYPEHASH, w));
         return keccak256(abi.encodePacked(hex"1901", domain, structHash));
     }
 
@@ -98,9 +133,8 @@ contract BrainPQVault {
         bytes calldata slhSignature,
         bytes calldata preparedMLKey,
         bytes calldata mlSignature
-    ) external {
-        if (w.nonce != nonce) revert InvalidNonce();
-        if (w.deadline == 0 || w.deadline < block.timestamp) revert Expired();
+    ) external nonReentrant {
+        _checkNonceAndDeadline(w.nonce, w.deadline);
         if (w.recipient == address(0) || w.amount == 0) revert InvalidWithdrawal();
         if (w.kind == AssetKind.ETH) {
             if (w.token != address(0) || w.tokenId != 0) revert InvalidWithdrawal();
@@ -110,18 +144,7 @@ contract BrainPQVault {
             if (w.kind == AssetKind.ERC721 && w.amount != 1) revert InvalidWithdrawal();
         }
 
-        bytes32 digest = withdrawalDigest(w);
-        if (slhKey.length != 32 || slhSignature.length != 7856 || keccak256(slhKey) != slhKeyHash) {
-            revert InvalidSLHSignature();
-        }
-        if (
-            preparedMLKey.length != MLDSAKey.PREPARED_SIZE || mlSignature.length != 2420
-                || keccak256(preparedMLKey) != mlKeyHash
-        ) {
-            revert InvalidMLSignature();
-        }
-        if (!slhVerifier.verify(slhKey, digest, slhSignature)) revert InvalidSLHSignature();
-        if (!mlVerifier.verify(preparedMLKey, digest, mlSignature)) revert InvalidMLSignature();
+        _verify(withdrawalDigest(w), slhKey, slhSignature, preparedMLKey, mlSignature);
 
         nonce = w.nonce + 1;
         emit Withdrawn(w.nonce, w.kind, w.token, w.recipient, w.amount, w.tokenId);
@@ -140,6 +163,50 @@ contract BrainPQVault {
         } else {
             IERC1155Transfer(w.token).safeTransferFrom(address(this), w.recipient, w.tokenId, w.amount, "");
         }
+    }
+
+    /// @notice Runs a call signed by both keys. Only the account named in the call can submit it, so nobody
+    /// else chooses its gas or the transaction around it. The vault never uses delegatecall.
+    function execute(
+        Call calldata c,
+        bytes calldata slhKey,
+        bytes calldata slhSignature,
+        bytes calldata preparedMLKey,
+        bytes calldata mlSignature
+    ) external nonReentrant {
+        _checkNonceAndDeadline(c.nonce, c.deadline);
+        if (msg.sender != c.submitter || c.target.code.length == 0) revert InvalidCall();
+        _verify(callDigest(c), slhKey, slhSignature, preparedMLKey, mlSignature);
+
+        nonce = c.nonce + 1;
+        emit Called(c.nonce, c.target, c.value, c.data);
+        (bool ok,) = c.target.call{value: c.value}(c.data);
+        if (!ok) revert CallFailed();
+    }
+
+    function _checkNonceAndDeadline(uint256 signedNonce, uint256 deadline) private view {
+        if (signedNonce != nonce) revert InvalidNonce();
+        if (deadline == 0 || deadline < block.timestamp) revert Expired();
+    }
+
+    function _verify(
+        bytes32 digest,
+        bytes calldata slhKey,
+        bytes calldata slhSignature,
+        bytes calldata preparedMLKey,
+        bytes calldata mlSignature
+    ) private view {
+        if (slhKey.length != 32 || slhSignature.length != 7856 || keccak256(slhKey) != slhKeyHash) {
+            revert InvalidSLHSignature();
+        }
+        if (
+            preparedMLKey.length != MLDSAKey.PREPARED_SIZE || mlSignature.length != 2420
+                || keccak256(preparedMLKey) != mlKeyHash
+        ) {
+            revert InvalidMLSignature();
+        }
+        if (!slhVerifier.verify(slhKey, digest, slhSignature)) revert InvalidSLHSignature();
+        if (!mlVerifier.verify(preparedMLKey, digest, mlSignature)) revert InvalidMLSignature();
     }
 
     function supportsInterface(bytes4 interfaceId) external pure returns (bool) {

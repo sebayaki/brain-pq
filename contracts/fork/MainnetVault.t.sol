@@ -34,7 +34,13 @@ interface Collectible {
 
 interface WrappedETH {
     function deposit() external payable;
+    function withdraw(uint256 amount) external;
     function approve(address spender, uint256 amount) external returns (bool);
+}
+
+interface CryptoPunks {
+    function punkIndexToAddress(uint256 index) external view returns (address);
+    function transferPunk(address to, uint256 index) external;
 }
 
 interface ConditionalTokens {
@@ -82,6 +88,7 @@ contract MainnetVaultTest is MainnetFork, PreparedKeyFixture {
     SwapRouter private constant ROUTER = SwapRouter(0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D);
     Collectible private constant BAYC = Collectible(0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D);
     ConditionalTokens private constant POSITIONS = ConditionalTokens(0xC59b0e4De5F1248C1140964E0fF287B192407E0C);
+    CryptoPunks private constant PUNKS = CryptoPunks(0xb47e3cd837dDF8e4c57F05d70Ab865de6e193BBB);
     address private constant RECIPIENT = address(0xBEEF);
 
     BrainPQVault private vault;
@@ -172,6 +179,35 @@ contract MainnetVaultTest is MainnetFork, PreparedKeyFixture {
         require(POSITIONS.balanceOf(RECIPIENT, ids[0]) == stake, "Wrong payout");
         require(POSITIONS.balanceOf(address(vault), ids[0]) == 0, "Wrong debited balance");
         require(POSITIONS.balanceOf(address(vault), ids[1]) == stake, "Wrong sibling balance");
+    }
+
+    function testMainnetCallMovesCryptoPunk() public {
+        uint256 id = 1;
+        address owner = PUNKS.punkIndexToAddress(id);
+        vm.prank(owner);
+        PUNKS.transferPunk(address(vault), id);
+        require(PUNKS.punkIndexToAddress(id) == address(vault), "Missing deposit");
+        _execute(address(PUNKS), 0, abi.encodeCall(PUNKS.transferPunk, (RECIPIENT, id)));
+        require(PUNKS.punkIndexToAddress(id) == RECIPIENT, "Wrong punk owner");
+    }
+
+    function testMainnetCallsWrapAndUnwrapETH() public {
+        (bool ok,) = address(vault).call{value: 0.02 ether}("");
+        require(ok, "ETH deposit failed");
+        _execute(WETH, 0.02 ether, abi.encodeCall(WrappedETH.deposit, ()));
+        require(
+            TokenBalance(WETH).balanceOf(address(vault)) == 0.02 ether && address(vault).balance == 0, "Not wrapped"
+        );
+        // WETH pays the vault while the call is still running.
+        _execute(WETH, 0, abi.encodeCall(WrappedETH.withdraw, (0.015 ether)));
+        require(address(vault).balance == 0.015 ether && vault.nonce() == 2, "Not unwrapped");
+    }
+
+    function _execute(address target, uint256 value, bytes memory data) private {
+        BrainPQVault.Call memory c =
+            BrainPQVault.Call(target, value, data, address(this), vault.nonce(), block.timestamp + 60);
+        bytes32 digest = vault.callDigest(c);
+        vault.execute(c, slhKey, slh.signature(slhKey, digest, 7856), mlKey, ml.signature(mlKey, digest, 2420));
     }
 
     function _withdraw(BrainPQVault.AssetKind kind, address token, uint256 amount, uint256 id) private {

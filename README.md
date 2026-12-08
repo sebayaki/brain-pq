@@ -40,6 +40,8 @@ If one scheme becomes forgeable, the other signature is still required, assuming
 
 Both schemes sign the same 32-byte EIP-712 digest. It binds the chain, vault, asset, token ID, recipient, amount, nonce and expiry. A relayer can submit a signed transfer. Changing its destination invalidates both signatures, and a successful transfer consumes its nonce. [Vault contract](contracts/src/BrainPQVault.sol) · [EIP-712](https://eips.ethereum.org/EIPS/eip-712)
 
+The same two signatures can also authorize one call from the vault to another contract. This is the way out for an asset that the four standard transfers cannot move, such as a CryptoPunk or a token that returns `false` after a successful transfer. The call digest binds the chain, vault, target, native currency value, call data, nonce, expiry and the one account allowed to submit it, so nobody else chooses its gas or the transaction around it. The vault makes plain calls only and never uses `delegatecall`, so no other contract's code runs as the vault. While a transfer or call is running, the vault refuses to start another withdrawal or call. A call that fails reverts and leaves its nonce unused. The hosted client does not build calls.
+
 ### One recovery secret
 
 The browser normalizes both inputs with Unicode NFKC and encodes them as UTF-8. Case and passphrase whitespace matter. The optional email defaults to empty and is trimmed at both ends.
@@ -55,6 +57,7 @@ The 256-bit root yields at most $2^{256}$ distinct seed pairs. With a known emai
 ### Remaining risks
 
 - **Lost or exposed inputs affect both keys.** Anyone who learns the passphrase and salt can regenerate both. There is no password reset, administrator override or key rotation.
+- **A signed call can do anything the vault can.** The vault cannot tell what call data means. A single call can approve a spender for every token of one contract or move an asset anywhere. Sign a call only after checking its target and data yourself. The account named as submitter is an ordinary account on that chain. If its own signature scheme is broken, someone else can submit a call you already signed, but cannot change it.
 - **The client and chain remain trusted.** A compromised browser or modified HTML can capture the inputs or sign the wrong transfer. The selected chain’s consensus and the on-chain verifier implementations are also part of the security model. Transfers are public, and holdings lookups reveal the vault address to public network services.
 - **Key preparation trades creation gas for cheaper withdrawals.** The factory expands the 1,312-byte ML public key once. It commits to 20,544 bytes comprising the public-key digest, transformed public vector, and expanded matrix. The client regenerates these public bytes offline and includes them with each withdrawal. The vault checks their hash before running both verifiers. [Solidity preparation](contracts/src/MLDSAKey.sol) · [Client preparation](web/src/prepared-ml-key.mjs)
 - **A verifier bug can lock funds.** The on-chain ML-DSA-44 verifier and its Keccak helper use unaudited research code from Fireblocks. If either signature verifier consistently rejects a vault’s valid signatures, even the owner can lose access to its funds. The factory checks a minimum count of large centered coefficients. Honest key generation is established locally by the client. The shared Keccak helper is bound by runtime hash. Its underlying permutation bytecode has no preserved source generator. [Pinned upstream safety report](https://github.com/fireblocks-labs/evm-ml-dsa-verifier/blob/cca262b537a5ac2ee55efb427e5c61de0308e566/docs/SAFETY.md) · [Helper provenance](https://github.com/fireblocks-labs/evm-ml-dsa-verifier/blob/cca262b537a5ac2ee55efb427e5c61de0308e566/helpers/README.md)
@@ -66,6 +69,8 @@ A local Anvil Amsterdam replay used the same Sepolia ETH withdrawal instruction 
 | Create one vault | 5,515,030 gas | 13,376,545 gas |
 | Withdraw ETH | 13,089,112 gas | 3,717,097 gas |
 | Withdrawal calldata | 12,132 bytes | 31,364 bytes |
+
+The signed call added 923 bytes of vault code after these measurements. Simulated against Sepolia state, creating a vault now uses 14,790,635 gas, and a signed call to a contract that does nothing uses about 3.8 million gas.
 
 ## Build and verify
 
@@ -104,7 +109,7 @@ npm run deploy -- arc
 npm run deploy -- sepolia
 ```
 
-Each command signs locally and pays network gas for up to four CREATE2 transactions. All targets use the same salts and predicted factory address, `0x99fac7694d5005650b2341a4136320772D17cc18`. The command verifies the canonical deployer, all four init code hashes, and the deployed runtime at each address. Rerunning skips matching contracts and checks for pending transactions recorded in `contracts/deployments/<network>/`. After confirmation the script verifies all four original transactions, checks the vault prediction and updates the release registry. If contracts were deployed separately, compile the contracts and run `npm run verify:deployment -- <network> <slh-tx> <helper-tx> <ml-tx> <factory-tx>` using an archive RPC for that network. Review and commit the resulting `web/src/deployment.json` to include the receipt-backed deployment in the offline client. The registry contains public deployment data only. [Pinned addresses, salts and code hashes](contracts/scripts/mainnet-create2.json) · [CREATE2 deployer specification](https://eips.ethereum.org/EIPS/eip-7997)
+Each command signs locally and pays network gas for up to four CREATE2 transactions. All targets use the same salts and predicted factory address, `0x99Fac791264Cf311180B0a2a7acA07d87305caE0`. The command verifies the canonical deployer, all four init code hashes, and the deployed runtime at each address. Rerunning skips matching contracts and checks for pending transactions recorded in `contracts/deployments/<network>/`. After confirmation the script verifies all four original transactions, checks the vault prediction and updates the release registry. If contracts were deployed separately, compile the contracts and run `npm run verify:deployment -- <network> <slh-tx> <helper-tx> <ml-tx> <factory-tx>` using an archive RPC for that network. Review and commit the resulting `web/src/deployment.json` to include the receipt-backed deployment in the offline client. The registry contains public deployment data only. [Pinned addresses, salts and code hashes](contracts/scripts/mainnet-create2.json) · [CREATE2 deployer specification](https://eips.ethereum.org/EIPS/eip-7997)
 
 Development releases use `0.x.y`. Increment the minor version for features, layout changes or incompatible changes to vault recovery. Pages increments the patch for other changes on `main`. Reserve **v1.0.0** for the first production release.
 
