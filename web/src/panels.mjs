@@ -176,7 +176,7 @@ function identity(s, locating) {
     <span>${addressLabel}</span>
     <div><code>${escape(s.address)}</code><button type="button" data-action="copy" class="pf-icon-button" data-copied="${!!s.copied}" aria-label="${copyLabel}" aria-describedby="vault-address-risk" title="${copyLabel}">${glyph('copy', 16)}${glyph('check', 16)}</button></div>
     <p class="pf-address-notice" id="vault-address-risk"><strong>Unaudited research preview.</strong> Use it at your own risk. <a href="https://github.com/sebayaki/brain-pq" target="_blank" rel="noreferrer">Review codebase</a></p>
-    ${s.absent ? '<p class="pf-before-deposit">Wait for vault creation to be confirmed here before depositing.</p>' : ''}
+    ${s.absent ? '<p class="pf-address-notice">Wait for vault creation to be confirmed here before depositing.</p>' : ''}
   </div>` : '';
   const creationLink = s.createHash ? txLink(s.createHash, s.network) : '';
   if (readyToCreate) {
