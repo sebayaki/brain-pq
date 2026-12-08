@@ -35,6 +35,8 @@ test('the weak-passphrase warning stays hidden below the submit button until it 
   const form = html.match(/<form id="key-form"[^]*?<\/form>/)[0];
   const warning = form.match(/<div[^>]+id="weak-warning"[^]*?<\/div>/)[0];
   assert.match(warning, /^<div[^>]+role="alert" hidden>/);
+  assert.match(warning, /Creating a vault\?<\/strong> Add more independently generated words/);
+  assert.match(warning, /Opening a vault\?<\/strong> Use your original passphrase and the same email salt, if you used one/);
   assert.match(warning, /<button[^>]+type="button"[^>]*>I understand the risk and continue<\/button>/);
   assert.ok(form.indexOf('id="derive"') < form.indexOf('id="weak-warning"'));
 });

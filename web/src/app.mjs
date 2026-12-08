@@ -58,6 +58,7 @@ function entryError(message = '') {
 }
 function setUnlockTarget(address) {
   expectedAddress = address;
+  $('weak-new-vault').hidden = Boolean(address);
   $('derive-label').textContent = address ? 'Unlock vault' : deriveLabel;
   $('owner-intent').textContent = address
     ? `Enter the original passphrase for ${address.slice(0, 6)}…${address.slice(-4)} and the same email salt, if used.`

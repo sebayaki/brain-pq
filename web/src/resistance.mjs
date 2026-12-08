@@ -46,7 +46,7 @@ export function initResistance(form) {
 
   function unavailable() {
     stop();
-    settle({ level: 0, verdict: 'Estimate unavailable', advice: 'Choose a longer passphrase by adding more independently generated words.' });
+    settle({ level: 0, verdict: 'Estimate unavailable', advice: 'For a new vault, choose a longer passphrase by adding more independently generated words.' });
   }
 
   function estimate(delay) {
