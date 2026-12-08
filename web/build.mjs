@@ -4,11 +4,15 @@ import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { mainnet } from 'viem/chains';
+import { NETWORKS } from './src/network.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const web = join(root, 'web');
 const dist = join(root, 'dist');
-async function bundle(entry) {
+// HTML parsers normalize line endings before CSP hashes inline content.
+const readText = async (path) => (await readFile(path, 'utf8')).replace(/\r\n?/g, '\n');
+async function bundle(entry, define) {
   const result = await build({
     entryPoints: [join(web, 'src', entry)],
     absWorkingDir: root,
@@ -19,24 +23,29 @@ async function bundle(entry) {
     format: 'iife',
     target: 'es2022',
     minify: true,
+    define,
     legalComments: 'none',
     metafile: true,
   });
   return { code: result.outputFiles[0].text, inputs: Object.keys(result.metafile.inputs) };
 }
-const [client, worker, estimator, rawTemplate, baseStyles, flowStyles, portfolioStyles, walletStyles, diagram, mark] =
+const [worker, estimator, rawTemplate, baseStyles, flowStyles, portfolioStyles, walletStyles, diagram, mark] =
   await Promise.all([
-    bundle('app.mjs'),
     bundle('key-worker.mjs'),
     bundle('strength-worker.mjs'),
-    readFile(join(web, 'index.html'), 'utf8'),
-    readFile(join(web, 'src/style.css'), 'utf8'),
-    readFile(join(web, 'src/key-flow.css'), 'utf8'),
-    readFile(join(web, 'src/portfolio.css'), 'utf8'),
-    readFile(join(web, 'src/wallet-picker.css'), 'utf8'),
-    readFile(join(web, 'assets/dual-signature.svg'), 'utf8'),
-    readFile(join(web, 'assets/mark.svg')),
+    readText(join(web, 'index.html')),
+    readText(join(web, 'src/style.css')),
+    readText(join(web, 'src/key-flow.css')),
+    readText(join(web, 'src/portfolio.css')),
+    readText(join(web, 'src/wallet-picker.css')),
+    readText(join(web, 'assets/dual-signature.svg')),
+    readText(join(web, 'assets/mark.svg')),
   ]);
+// Both workers are literals inside the application script covered by script-src.
+const client = await bundle('app.mjs', {
+  KEY_WORKER_SOURCE: JSON.stringify(worker.code),
+  STRENGTH_WORKER_SOURCE: JSON.stringify(estimator.code),
+});
 const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Expected a numeric release version.');
 // Bake the same version into the served page and the template used for offline copies.
@@ -49,7 +58,7 @@ for (const input of [...client.inputs, ...worker.inputs, ...estimator.inputs]) {
 }
 const notices = [
   'The MIT license below also applies to the GitHub mark from Octicons, copyright (c) 2026 GitHub Inc.',
-  await readFile(join(root, 'LICENSE'), 'utf8'),
+  await readText(join(root, 'LICENSE')),
 ];
 for (const path of [...packages].sort()) {
   const directory = join(root, path);
@@ -59,17 +68,38 @@ for (const path of [...packages].sort()) {
     .sort();
   if (!files.length) throw new Error('License text missing for ' + name + ' ' + version);
   for (const file of files)
-    notices.push(name + ' ' + version + '\n' + (await readFile(join(directory, file), 'utf8')));
+    notices.push(name + ' ' + version + '\n' + (await readText(join(directory, file))));
 }
 const escapeScript = (code) => code.replace(/<\/script/gi, '<\\/script');
-const page = template.replace('{{DIAGRAM}}', () => diagram.trimEnd());
+const styles = [baseStyles, flowStyles, portfolioStyles, walletStyles].join('\n');
+const app = escapeScript(client.code);
+// The page runs only this script and stylesheet, starts workers only from blobs it builds itself,
+// and contacts only the endpoints the client names: each network's RPC providers and token index,
+// and viem's default mainnet RPC, which confirms a tip. A meta element cannot carry frame-ancestors.
+const only = (text) => `'sha256-${createHash('sha256').update(text).digest('base64')}'`;
+const endpoints = [
+  ...NETWORKS.flatMap((network) => [...network.rpcUrls.default.http, network.blockscout]),
+  mainnet.rpcUrls.default.http[0],
+].filter(Boolean);
+const policy = [
+  "default-src 'none'",
+  'script-src ' + only(app),
+  'style-src ' + only(styles),
+  'img-src data:',
+  'connect-src ' + [...new Set(endpoints.map((url) => new URL(url).origin))].join(' '),
+  'worker-src blob:',
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
+// Like the version, the policy is part of the template, so offline copies carry it unchanged.
+const page = template
+  .replace('{{DIAGRAM}}', () => diagram.trimEnd())
+  .replace('{{CSP}}', () => policy);
 const parts = {
   TEMPLATE: Buffer.from(page).toString('base64'),
-  MARK: 'data:image/svg+xml;base64,' + mark.toString('base64'),
-  STYLES: [baseStyles, flowStyles, portfolioStyles, walletStyles].join('\n'),
-  APP: escapeScript(client.code),
-  WORKER: escapeScript(worker.code),
-  ESTIMATOR: escapeScript(estimator.code),
+  MARK: 'data:image/svg+xml;base64,' + Buffer.from(mark).toString('base64'),
+  STYLES: styles,
+  APP: app,
   NOTICES: notices
     .join('\n\n')
     .replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]),

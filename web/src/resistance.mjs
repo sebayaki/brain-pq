@@ -64,8 +64,7 @@ export function initResistance(form) {
     timer = setTimeout(() => {
       try {
         if (!worker) {
-          const source = document.getElementById('strength-worker').textContent;
-          workerURL = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+          workerURL = URL.createObjectURL(new Blob([STRENGTH_WORKER_SOURCE], { type: 'text/javascript' }));
           worker = new Worker(workerURL);
           const active = worker;
           worker.onmessage = ({ data }) => {
