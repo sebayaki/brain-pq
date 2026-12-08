@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { icon } from './icons.mjs';
-import { NETWORK } from './network.mjs';
+import { DEFAULT_NETWORK } from './network.mjs';
 
 function mobileLandingPage() {
   const mobile =
@@ -16,7 +16,7 @@ function mobileLandingPage() {
   return '';
 }
 
-export function walletPickerMarkup(purpose, { landing, offline, paymentLink }) {
+export function walletPickerMarkup(purpose, { landing, offline, paymentLink, network = DEFAULT_NETWORK }) {
   const creation = purpose === 'create';
   const donation = purpose === 'donate';
   const guidance = donation
@@ -35,9 +35,11 @@ export function walletPickerMarkup(purpose, { landing, offline, paymentLink }) {
     <p id="wallet-picker-purpose">${
       donation
         ? 'Choose the wallet to send your tip on Ethereum mainnet.'
+        : purpose === 'switch'
+        ? `Choose the wallet to switch to ${network.name}.`
         : creation
         ? 'The wallet you choose pays only network gas to create this vault.'
-        : `This wallet pays network gas on ${NETWORK.name} to submit your signed withdrawal.`
+        : `This wallet pays network gas on ${network.name} to submit your signed withdrawal.`
     }</p>
     <div class="wallet-options" role="group" aria-label="Available wallets"></div>
     <div class="wallet-empty"><strong>No wallet detected</strong><p>${guidance}</p>
@@ -55,7 +57,7 @@ export function walletPickerMarkup(purpose, { landing, offline, paymentLink }) {
     <p class="pf-sr" role="status"></p>`;
 }
 
-export function chooseWallet(registry, { signal, purpose, paymentLink } = {}) {
+export function chooseWallet(registry, { signal, purpose, paymentLink, network } = {}) {
   if (signal?.aborted || document.querySelector('dialog.wallet-picker[open]')) {
     return Promise.resolve(null);
   }
@@ -65,7 +67,7 @@ export function chooseWallet(registry, { signal, purpose, paymentLink } = {}) {
   dialog.setAttribute('aria-describedby', 'wallet-picker-purpose');
   dialog.innerHTML = walletPickerMarkup(purpose, {
     landing: mobileLandingPage(),
-    paymentLink,
+    paymentLink, network,
     offline: location.protocol === 'file:',
   });
   const options = dialog.querySelector('.wallet-options');

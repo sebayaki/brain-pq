@@ -5,3 +5,5 @@
 .env.*
 /node_modules/
 /dist/
+/web/src/deployment.json.lock
+/web/src/deployment.json.*.tmp

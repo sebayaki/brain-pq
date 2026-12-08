@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { initDonation } from './donation.mjs';
 import { initWorkspace } from './workspace.mjs';
-import { NETWORK } from './network.mjs';
+import { bindNetworkPickers, networkMark, networkPicker } from './network-picker.mjs';
 import { checkedAddress } from './chain.mjs';
 import { icon } from './icons.mjs';
 import './key-derivation-progress.mjs';
@@ -30,6 +30,7 @@ const workspace = initWorkspace({
   signDigest,
   verifyRecovery,
   notify,
+  onNetwork: renderNetwork,
   onExit: () => goHome(),
   onUnlock(address) {
     goHome();
@@ -40,8 +41,15 @@ const workspace = initWorkspace({
     goHome(true, address);
   },
 });
-const networkLabel = NETWORK.name + (NETWORK.testnet ? ' testnet' : '');
-for (const label of document.querySelectorAll('[data-network]')) label.textContent = networkLabel;
+function renderNetwork(network) {
+  const name = network.name + (network.testnet ? ' testnet' : '');
+  for (const label of document.querySelectorAll('[data-network]')) label.textContent = name;
+  $('network-mark').innerHTML = networkMark(network);
+  $('watch-network').innerHTML = networkPicker(network);
+  $('saved').hidden = !workspace.hasSaved();
+}
+renderNetwork(workspace.network);
+bindNetworkPickers(workspace.changeNetwork);
 function notify(message) {
   const toast = $('toast');
   clearTimeout(notifyTimer);

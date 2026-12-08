@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { decodeEventLog, padHex, parseAbi, parseAbiItem, toEventSelector } from 'viem';
-import { NETWORK } from './network.mjs';
+import { DEFAULT_NETWORK } from './network.mjs';
 import { checkedAddress } from './chain.mjs';
 
 const tokenAbi = parseAbi([
@@ -20,13 +20,16 @@ const transferTopic = toEventSelector('Transfer(address,address,uint256)');
 const singleTopic = toEventSelector(single);
 const batchTopic = toEventSelector(batch);
 
-// EIP-7708 emits ERC-20-shaped Transfer logs from this address for native ETH.
-const isNativeEmitter = (address) =>
-  address?.toLowerCase() === '0xfffffffffffffffffffffffffffffffffffffffe';
+function isNativeEmitter(address, chainId) {
+  const lower = address?.toLowerCase();
+  // EIP-7708 emits native transfers. Arc's ERC-20 USDC interface also shares the native balance.
+  return lower === '0xfffffffffffffffffffffffffffffffffffffffe' ||
+    (chainId === 5042 && lower === '0x3600000000000000000000000000000000000000');
+}
 
-export function manualAsset(kind, contract, tokenId = '0') {
-  if (typeof contract === 'string' && isNativeEmitter(contract))
-    throw new Error('ETH is already included in your balance.');
+export function manualAsset(kind, contract, tokenId = '0', chainId = DEFAULT_NETWORK.id) {
+  if (typeof contract === 'string' && isNativeEmitter(contract, chainId))
+    throw new Error('The native currency is already included in your balance.');
   if (![1, 2, 3, '1', '2', '3'].includes(kind)) throw new Error('Choose a token standard.');
   if (
     !['string', 'number', 'bigint'].includes(typeof tokenId) ||
@@ -41,9 +44,10 @@ export function manualAsset(kind, contract, tokenId = '0') {
 }
 
 export async function readAsset(client, vault, asset) {
-  const a = manualAsset(asset.kind, asset.contract, asset.tokenId);
+  const network = client.chain ?? DEFAULT_NETWORK;
+  const a = manualAsset(asset.kind, asset.contract, asset.tokenId, network.id);
   const address = checkedAddress(vault);
-  if ((await client.getChainId()) !== NETWORK.id) throw new Error(`Connect to ${NETWORK.name}.`);
+  if ((await client.getChainId()) !== network.id) throw new Error(`Connect to ${network.name}.`);
   const call = (fn, args) =>
     client.readContract({ address: a.contract, abi: tokenAbi, functionName: fn, args });
   const [balance, decimals, symbol] = await Promise.all([
@@ -66,9 +70,9 @@ export async function readAsset(client, vault, asset) {
   };
 }
 
-function receivedItems(log, paddedRecipient) {
+function receivedItems(log, paddedRecipient, chainId) {
   const topics = log.topics;
-  if (!topics || log.removed || isNativeEmitter(log.address)) return [];
+  if (!topics || log.removed || isNativeEmitter(log.address, chainId)) return [];
   if (topics[0] === transferTopic && topics[2]?.toLowerCase() === paddedRecipient) {
     if (topics.length === 3 && /^0x[0-9a-f]{64}$/i.test(log.data))
       return [manualAsset(1, log.address)];
@@ -92,7 +96,8 @@ function receivedItems(log, paddedRecipient) {
 export async function scanReceived(client, vault, startBlock, endBlock = null) {
   const padded = padHex(checkedAddress(vault).toLowerCase(), { size: 32 });
   if (!/^(0|[1-9]\d*)$/.test(String(startBlock))) throw new Error('Invalid discovery start block.');
-  if ((await client.getChainId()) !== NETWORK.id) throw new Error(`Connect to ${NETWORK.name}.`);
+  const network = client.chain ?? DEFAULT_NETWORK;
+  if ((await client.getChainId()) !== network.id) throw new Error(`Connect to ${network.name}.`);
   const start = BigInt(startBlock);
   const tip = endBlock ?? (await client.getBlock({ blockTag: 'finalized' })).number;
   if (start > tip) return { assets: [], nextBlock: start, complete: true };
@@ -126,7 +131,7 @@ export async function scanReceived(client, vault, startBlock, endBlock = null) {
     for (const log of logs) {
       // Any contract can emit a standard-looking topic with nonstandard data.
       try {
-        for (const a of receivedItems(log, padded))
+        for (const a of receivedItems(log, padded, network.id))
           found.set([a.kind, a.contract, a.tokenId].join(':'), a);
       } catch {
         /* Ignore malformed token events. */
@@ -136,14 +141,15 @@ export async function scanReceived(client, vault, startBlock, endBlock = null) {
   return { assets: [...found.values()], nextBlock: end + 1n, complete: end === tip };
 }
 
-// Blockscout supplies token identities. The client reads balances and ownership from Ethereum.
-export async function* indexedHoldings(address, signal) {
+// Blockscout supplies token identities. Balances and ownership come from the selected chain.
+export async function* indexedHoldings(address, signal, network = DEFAULT_NETWORK) {
   const owner = checkedAddress(address);
+  if (!network.blockscout) throw new Error('This network uses RPC token discovery.');
   for (const [endpoint, type] of [
     ['tokens', 'ERC-20'],
     ['nft', 'ERC-721,ERC-1155'],
   ]) {
-    const url = new URL(`https://eth-sepolia.blockscout.com/api/v2/addresses/${owner}/${endpoint}`);
+    const url = new URL(`${network.blockscout}/api/v2/addresses/${owner}/${endpoint}`);
     let cursor = null;
     const seen = new Set();
     do {
@@ -168,7 +174,7 @@ export async function* indexedHoldings(address, signal) {
         const id = kind === 1 ? '0' : item.id;
         if (id == null) throw new Error('The collection index is incomplete.');
         const contract = token.address_hash ?? token.address;
-        if (!isNativeEmitter(contract)) found.push(manualAsset(kind, contract, id));
+        if (!isNativeEmitter(contract, network.id)) found.push(manualAsset(kind, contract, id));
       }
       yield found;
       cursor = page.next_page_params;

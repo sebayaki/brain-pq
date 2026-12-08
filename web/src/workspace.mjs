@@ -3,7 +3,8 @@ import { mlKeyCommitment } from './prepared-ml-key.mjs';
 import { formatUnits, keccak256 } from 'viem';
 import {
   NotBrainPQVaultError,
-  OFFICIAL_DEPLOYMENT,
+  DeploymentUnavailableError,
+  lookupOwnerVault,
   checkedAddress,
   withdrawalConfirmationError,
   createVault,
@@ -21,19 +22,21 @@ import {
   scanReceived,
 } from './assets.mjs';
 import { readBalances } from './balances.mjs';
-import { NETWORK } from './network.mjs';
+import { DEFAULT_NETWORK, NETWORKS, networkFor } from './network.mjs';
+import { deploymentFor } from './deployments.mjs';
+import { searchVaults } from './vault-search.mjs';
 import {
   connectWallet,
   createWalletDiscovery,
   ensureWalletNetwork,
+  walletErrorMessage,
   withWalletStatus,
 } from './wallets.mjs';
 import { chooseWallet } from './wallet-picker.mjs';
 import { authorizeTransferRequest, prepareTransferRequest } from './transfer-request.mjs';
 import { panelMarkup } from './panels.mjs';
 
-const STORAGE_KEY =
-  NETWORK.id === 1 ? 'brainpq.mainnet.watch.v1' : `brainpq.${NETWORK.id}.watch.v1`;
+const storageKey = (id) => id === 1 ? 'brainpq.mainnet.watch.v1' : `brainpq.${id}.watch.v1`;
 const entry = (address, startBlock = '') => ({
   address,
   assets: [],
@@ -45,10 +48,10 @@ const assetId = (a) => [a.kind, a.contract?.toLowerCase(), a.tokenId].join('/');
 function mergeAssets(existing, incoming) {
   return [...new Map([...existing, ...incoming].map((a) => [assetId(a), a])).values()];
 }
-function readWatch() {
+function readWatch(network) {
   const list = [];
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    const saved = JSON.parse(localStorage.getItem(storageKey(network.id)));
     for (const item of saved?.list ?? []) {
       try {
         const address = checkedAddress(item.address);
@@ -62,7 +65,7 @@ function readWatch() {
         for (const a of item.assets ?? []) {
           try {
             record.assets = mergeAssets(record.assets, [
-              manualAsset(a.kind, a.contract, a.tokenId),
+              manualAsset(a.kind, a.contract, a.tokenId, network.id),
             ]);
           } catch {
             /* Keep the address and its other holdings when a cached token is invalid. */
@@ -81,11 +84,11 @@ function readWatch() {
     return { list, active: list[0]?.address };
   }
 }
-function connectionMessage() {
+function connectionMessage(network) {
   if (navigator.onLine === false) return "You're offline. Reconnect to update your portfolio.";
-  return `We couldn't reach ${NETWORK.name}. Check your connection and try again.`;
+  return `We couldn't reach ${network.name}. Check your connection and try again.`;
 }
-export function errorText(err, context = '') {
+export function errorText(err, context = '', network = DEFAULT_NETWORK) {
   const summary = String(err?.shortMessage || err?.message || '');
   let causes = '';
   for (let cause = err, depth = 0; cause && depth < 8; cause = cause.cause, depth++) {
@@ -98,7 +101,7 @@ export function errorText(err, context = '') {
   if (/user rejected|user denied/i.test(causes))
     return 'You closed the wallet request. You can try again when you’re ready.';
   if (/insufficient funds|exceeds the balance of the account/i.test(causes))
-    return `Add ${NETWORK.name} ETH to the wallet paying gas, then try again.`;
+    return `Add ${network.nativeCurrency.symbol} on ${network.name} to the wallet paying gas, then try again.`;
   if (/amount exceeds the available balance/i.test(causes))
     return 'Check the available balance and enter a smaller amount.';
   if (
@@ -107,20 +110,20 @@ export function errorText(err, context = '') {
     )
   ) {
     return context === 'asset'
-      ? `Check the contract address, token standard and any item ID on ${NETWORK.name}, then try again.`
+      ? `Check the contract address, token standard and any item ID on ${network.name}, then try again.`
       : 'The contract rejected this transaction. Check the asset and recipient, then prepare a fresh request.';
   }
   if (/chain.*mismatch|chain.*disconnected|unrecognized chain/i.test(causes))
-    return `Switch your wallet to ${NETWORK.name} and try again.`;
+    return `Switch your wallet to ${network.name} and try again.`;
   if (
     /httprequesterror|http request|failed to fetch|network error|timeout|timed out|network request|socket|rate limit|limit exceeded/i.test(
       causes,
     )
   )
-    return connectionMessage();
+    return connectionMessage(network);
   if (err?.shortMessage)
     return context === 'asset'
-      ? `We couldn’t read that token. Check the address and standard on ${NETWORK.name}.`
+      ? `We couldn’t read that token. Check the address and standard on ${network.name}.`
       : 'The request could not finish. Review the details and try again.';
   return summary.slice(0, 240) || 'The action could not finish. Please try again.';
 }
@@ -143,15 +146,18 @@ const sameKeys = (keys, other) =>
   !!keys && !!other && keys.slhKeyHash === other.slhKeyHash && keys.mlKeyHash === other.mlKeyHash;
 const blankAsset = () => ({ kind: 1, contract: '', id: '' });
 
-export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notify, onExit, onUnlock, onWatchEntry }) {
-  const saved = readWatch();
+export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notify, onExit, onUnlock, onWatchEntry, onNetwork }) {
+  let network = DEFAULT_NETWORK;
+  try { network = networkFor(Number(localStorage.getItem('brainpq.network'))); } catch { /* First visit. */ }
+  let saved = readWatch(network);
+  let chosenProvider, switching = false;
   let session = null,
     version = 0,
     transacting = false;
   const hasSaved = () => !!saved.list.length;
   function persist() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+      localStorage.setItem(storageKey(network.id), JSON.stringify(saved));
     } catch {
       notify?.('Browser storage is unavailable. Your watchlist will last for this session.');
     }
@@ -176,6 +182,8 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
   function close() {
     clearTimeout(session?.copyTimer);
     session?.lookup?.abort();
+    session?.search?.abort();
+    session?.switchAction?.abort();
     session?.recoveryAction?.abort();
     session?.walletAction?.abort();
     ++version;
@@ -186,7 +194,9 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
   function start(mode, address) {
     close();
     session = {
-      mode,
+      mode, network,
+      deployment: deploymentFor(network.id),
+      foundChains: [], scanErrors: false, scanning: false,
       address,
       record: null,
       verified: null,
@@ -223,10 +233,13 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
     if (!focus && active?.matches('.ws-heading h1')) focus = '.ws-heading h1';
     const field = active?.name;
     const button = active?.dataset.action;
+    if (!focus && active?.matches('.chain-trigger')) focus = '.chain-trigger';
+    if (!focus && active?.matches('.chain-found')) focus = `.chain-found[data-chain-id="${CSS.escape(active.dataset.chainId)}"]`;
     const selection =
       field && typeof active.selectionStart === 'number'
         ? [active.selectionStart, active.selectionEnd]
         : null;
+
     root.innerHTML = panelMarkup({ ...s, keys: getKeys(), watch: saved.list });
     const modal = root.querySelector('dialog[data-dialog]');
     if (modal) {
@@ -260,8 +273,19 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
   }
   function updateBackground(s) {
     // Keep active dialogs and transfer forms in place while balances update.
+    if (root.querySelector('.chain-trigger[aria-expanded="true"]')) {
+      s.deferredDraw = true;
+      return;
+    }
     if (!s.dialog && !s.draft && !s.request && !s.signed && !s.pending) draw();
   }
+  root.addEventListener('chain-menu-closed', () => {
+    const s = session;
+    if (s?.deferredDraw) {
+      s.deferredDraw = false;
+      queueMicrotask(() => { if (s === session) updateBackground(s); });
+    }
+  });
   function closeDialog(s) {
     const opener = s.dialog === 'recovery' ? 'create' : 'open-' + s.dialog;
     if (s.recoveryAction) {
@@ -288,7 +312,7 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
     try {
       await fn(s, current);
     } catch (err) {
-      if (current()) s[s.dialog ? 'dialogError' : 'error'] = errorText(err, s.dialog);
+      if (current()) s[s.dialog ? 'dialogError' : 'error'] = errorText(err, s.dialog, s.network);
     } finally {
       if (current()) {
         s.pending = '';
@@ -300,11 +324,11 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
   }
   function report(err) {
     if (!session) return;
-    session[session.dialog ? 'dialogError' : 'error'] = errorText(err, session.dialog);
+    session[session.dialog ? 'dialogError' : 'error'] = errorText(err, session.dialog, session.network);
     draw();
   }
   async function copyAddress(s) {
-    if (s.copyPending) return;
+    if (s.copyPending || (!s.verified && !s.absent) || s.checkingVerification || s.switching) return;
     s.copyPending = true;
     function setCopied(value) {
       s.copied = value;
@@ -336,7 +360,7 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
     s.receipt = '';
   }
   async function readTokens(s, assets, current) {
-    const client = publicClient();
+    const client = publicClient(s.network);
     for (let i = 0; i < assets.length && current(); i += 4) {
       const batch = await Promise.all(
         assets.slice(i, i + 4).map(async (asset) => {
@@ -355,7 +379,7 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
   }
   async function discover(s, current, signal) {
     const record = s.record,
-      client = publicClient();
+      client = publicClient(s.network);
     s.discovery = 'searching';
     updateBackground(s);
     async function accept(found) {
@@ -370,9 +394,9 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
     // An index can enumerate all historical holdings in a few pages. RPC contracts
     // remain authoritative for every displayed balance, even for indexed tokens.
     let indexed = false;
-    if (NETWORK.id === 11155111) {
+    if (s.network.blockscout) {
       try {
-        for await (const page of indexedHoldings(s.address, signal)) {
+        for await (const page of indexedHoldings(s.address, signal, s.network)) {
           if (!current()) return;
           await accept(page);
         }
@@ -384,7 +408,7 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
     if (!current()) return;
     try {
       const tip = (await client.getBlock({ blockTag: 'finalized' })).number;
-      const floor = BigInt(record.startBlock || (s.verified ? OFFICIAL_DEPLOYMENT.fromBlock : 0));
+      const floor = BigInt(record.startBlock || (s.deployment.fromBlock ?? 0));
       // Supplement the index with recent finalized receipts. Without it, continue older
       // ranges in paced bursts, saving only fully processed ranges.
       while (current()) {
@@ -439,17 +463,19 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
     const ctl = new AbortController();
     s.lookup = ctl;
     const current = () => session === s && s.lookup === ctl && !ctl.signal.aborted;
-    const client = publicClient();
+    const client = publicClient(s.network);
     s.connectionError = '';
     s.watchInvalid = false;
     s.loading = true;
     s.discovery = 'idle';
     s.absent = false;
+    s.foundChains = s.foundChains.filter(id => id !== s.network.id);
+    s.verified = null;
     s.checkingVerification = true;
     updateBackground(s);
 
     const load = async () => {
-      const result = await readBalances(client, s.address);
+      const result = await readBalances(client, s.address, s.network.id);
       if (!current()) return;
       const common = result.balances.map((a) => ({ ...a, kind: a.contract ? 1 : 0, tokenId: '0' }));
       if (common.every((a) => a.balance == null)) throw new Error('Balances unavailable');
@@ -461,13 +487,19 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
       await readTokens(s, extras, current);
     };
     try {
-      const info = await inspectVault(client, s.address);
+      const info = s.mode === 'owner'
+        ? (await lookupOwnerVault(client, getKeys(), s.deployment)).vault
+        : await inspectVault(client, s.address, s.deployment);
       if (!current()) return;
-      if (s.mode === 'owner' && !sameKeys(getKeys(), info)) {
+      if (!info) {
+        // lookupOwnerVault has already matched the local prediction against this chain's factory.
+        s.absent = true;
+      } else if (s.mode === 'owner' && !sameKeys(getKeys(), info)) {
         s.mismatch = true;
         s.verified = null;
       } else {
         s.verified = info;
+        if (!s.foundChains.includes(s.network.id)) s.foundChains.push(s.network.id);
         s.record = remember(s.address);
       }
     } catch (err) {
@@ -476,8 +508,9 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
       if (err instanceof NotBrainPQVaultError && s.mode === 'watch') {
         s.watchInvalid = true;
         forget(s.address);
-      } else if (err instanceof NotBrainPQVaultError && err.undeployed) {
-        s.absent = true;
+      } else if (err instanceof DeploymentUnavailableError) {
+        if (s.mode === 'watch') { s.watchInvalid = true; forget(s.address); }
+        else s.connectionError = err.message;
       } else if (
         err instanceof NotBrainPQVaultError ||
         /differs from the release|vault addresses differ/.test(err.message)
@@ -486,17 +519,18 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
           'BrainPQ could not verify the contract against the official deployment. Check the network and try again.';
       } else {
         s.connectionError = navigator.onLine === false
-          ? `Reconnect to check this vault on ${NETWORK.name}.`
-          : `We couldn’t verify this vault on ${NETWORK.name}. Check your connection and try again.`;
+          ? `Reconnect to check this vault on ${network.name}.`
+          : `We couldn’t verify this vault on ${network.name}. Check your connection and try again.`;
       }
     }
     s.checkingVerification = false;
     if (!s.verified) {
+      if (openDiscoveredVault(s)) return;
       s.loading = false;
       s.dialog = null;
       s.record = null;
       s.rows = null;
-      draw();
+      updateBackground(s);
       return;
     }
     updateBackground(s);
@@ -504,7 +538,7 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
       await load();
     } catch {
       if (!current()) return;
-      s.connectionError = connectionMessage();
+      s.connectionError = connectionMessage(s.network);
       if (s.rows) {
         s.rows = s.rows.map((row) => ({ ...row, stale: row.balance != null }));
         s.connectionError += ' Showing previously checked balances.';
@@ -521,10 +555,10 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && session?.discovery === 'partial' && !session.pending) void check();
   });
-  function openKeys(expectedAddress = '') {
+  function openKeys(expectedAddress = '', search = true) {
     const keys = getKeys();
     if (!keys) throw new Error('Unlock your signing keys first.');
-    const predicted = OFFICIAL_DEPLOYMENT ? predictVault(keys) : '';
+    const predicted = predictVault(keys, deploymentFor(network.id));
     start('owner', predicted);
     session.expectedAddress = expectedAddress;
     session.mismatch = !!(
@@ -539,18 +573,105 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
       location.protocol !== 'file:' &&
       navigator.onLine !== false
     )
+    {
       void check();
+      if (search) void findNetworks(session);
+    }
   }
-  function openWatch(input) {
+  function openWatch(input, search = true) {
     const address = checkedAddress(input.trim());
     start('watch', address);
     void check();
+    if (search) void findNetworks(session);
+  }
+  async function findNetworks(s) {
+    s.search?.abort();
+    s.foundChains = s.verified ? [s.network.id] : [];
+    const controller = new AbortController();
+    s.search = controller;
+    s.scanning = true;
+    s.scanErrors = false;
+    const current = () => s === session && !controller.signal.aborted;
+    updateBackground(s);
+    await searchVaults({
+      networks: NETWORKS.filter(n => n.id !== s.network.id),
+      address: s.address, keys: s.mode === 'owner' ? getKeys() : null, signal: controller.signal,
+      found(id) {
+        if (!current() || s.foundChains.includes(id)) return;
+        s.foundChains = [...s.foundChains, id].sort((a, b) => NETWORKS.findIndex(n => n.id === a) - NETWORKS.findIndex(n => n.id === b));
+        updateBackground(s);
+      },
+      unavailable() { if (current()) s.scanErrors = true; },
+    });
+    if (!current()) return;
+    s.scanning = false;
+    if (!openDiscoveredVault(s)) updateBackground(s);
+  }
+  function openDiscoveredVault(s) {
+    if (s.verified || s.scanning || s.checkingVerification || s.userSelected || s.switching ||
+        s.dialog || s.pending || s.mismatch || !s.foundChains.length) return false;
+    const match = s.foundChains.find(id => id !== s.network.id);
+    if (!match) return false;
+    activateNetwork(networkFor(match), false);
+    return true;
+  }
+  function activateNetwork(next, userSelected = true) {
+    const prev = session;
+    network = next;
+    saved = readWatch(network);
+    try { localStorage.setItem('brainpq.network', String(network.id)); } catch { /* Session selection still works. */ }
+    onNetwork?.(network);
+    if (!prev) return;
+    if (prev.mode === 'owner') openKeys('', false);
+    else openWatch(prev.address, false);
+    session.foundChains = [...prev.foundChains];
+    session.userSelected = userSelected;
+    draw();
+    if (prev.scanning || prev.scanErrors) void findNetworks(session);
+  }
+  async function changeNetwork(next) {
+    const s = session;
+    if (next.id === network.id || s?.pending || s?.dialog || transacting || switching) return;
+    switching = true;
+    const action = new AbortController();
+    if (s) { s.switchAction = action; s.switching = true; draw(); }
+    try {
+      let provider = chosenProvider;
+      if (!provider) {
+        const registry = createWalletDiscovery();
+        try {
+          const connected = (await Promise.all(registry.list().map(async ({ provider }) => {
+            try {
+              const accounts = await provider.request({ method: 'eth_accounts' });
+              return accounts?.length ? provider : null;
+            } catch { return null; }
+          }))).filter(Boolean);
+          if (connected.length === 1) provider = connected[0];
+          else if (connected.length > 1) {
+            const choice = await chooseWallet(registry, { purpose: 'switch', network: next, signal: action.signal });
+            if (!choice) return;
+            provider = choice.provider;
+          }
+        } finally { registry.destroy(); }
+      }
+      if (action.signal.aborted || session !== s) return;
+      if (provider) {
+        await ensureWalletNetwork(provider, action.signal, next);
+        chosenProvider = provider;
+      }
+      if (!action.signal.aborted && session === s) activateNetwork(next);
+    } catch (error) {
+      if (!action.signal.aborted) notify(walletErrorMessage(error) || errorText(error, '', next));
+    } finally {
+      switching = false;
+      if (s && session === s) { s.switching = false; s.switchAction = null; draw(); }
+    }
   }
   function openSaved() {
     if (hasSaved()) openWatch(saved.active || saved.list[0].address);
   }
   function validSigned(s, pkg) {
-    if (s.mode !== 'owner' || !s.verified || s.address !== pkg?.vault)
+    if (s.mode !== 'owner' || !s.verified || s.address !== pkg?.vault || pkg.chainId !== s.network.id)
       throw new Error('Unlock and verify this vault before submitting a transfer.');
     if (
       !sameKeys(s.verified, { slhKeyHash: keccak256(pkg.slhKey), mlKeyHash: mlKeyCommitment(pkg.mlKey) })
@@ -561,7 +682,7 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
   }
   async function confirmTransfer(s, current) {
     let replacementReason;
-    const receipt = await publicClient().waitForTransactionReceipt({
+    const receipt = await publicClient(s.network).waitForTransactionReceipt({
       hash: s.sendHash,
       signal: s.walletAction?.signal,
       onReplaced: ({ reason }) => { replacementReason = reason; },
@@ -571,7 +692,7 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
     const error = withdrawalConfirmationError(receipt, s.signed, replacementReason);
     s.receipt = error ? 'reverted' : 'success';
     if (error) throw new Error(error);
-    s.message = 'Transfer confirmed on Ethereum.';
+    s.message = 'Transfer confirmed on ' + s.network.name + '.';
     await check();
   }
   async function transact(s, current, create, confirmedKeys) {
@@ -579,7 +700,7 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
     if (create) {
       if (s.mode !== 'owner' || s.mismatch || !s.absent || s.dialog !== 'recovery')
         throw new Error('Check your vault before creating it.');
-      if (!confirmedKeys || predictVault(confirmedKeys) !== s.address || !sameKeys(confirmedKeys, getKeys()))
+      if (!confirmedKeys || predictVault(confirmedKeys, s.deployment) !== s.address || !sameKeys(confirmedKeys, getKeys()))
         throw new Error('These inputs recover a different vault address. Check spelling, spaces and the email salt, or start over with new inputs.');
       s.dialog = null;
       s.pending = 'Choose a wallet to pay for creation.';
@@ -602,33 +723,34 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
       let choice;
       try {
         choice = await chooseWallet(discovery, {
-          signal,
+          signal, network: s.network,
           purpose: create ? 'create' : 'withdraw',
         });
       } finally {
         discovery.destroy();
       }
       if (!choice || !current()) return;
-      const provider = withWalletStatus(choice, NETWORK.name, setStatus);
+      chosenProvider = choice.provider;
+      const provider = withWalletStatus(choice, s.network.name, setStatus);
       const account = await connectWallet(provider);
       if (!current()) return;
-      setStatus(`Checking ${NETWORK.name}…`);
-      await ensureWalletNetwork(provider, signal);
+      setStatus(`Checking ${network.name}…`);
+      await ensureWalletNetwork(provider, signal, s.network);
       if (!current()) return;
       setStatus('Preparing the transaction…');
       const wallet = { account, signal };
       if (create) {
         const result = await createVault(
-          publicClient(),
+          publicClient(s.network),
           provider,
           confirmedKeys,
-          OFFICIAL_DEPLOYMENT,
+          s.deployment,
           {
             ...wallet,
             onSubmitted(hash) {
               if (!current()) return;
               s.createHash = hash;
-              setStatus(`Waiting for confirmation on ${NETWORK.name}…`);
+              setStatus(`Waiting for confirmation on ${network.name}…`);
             },
           },
         );
@@ -640,15 +762,15 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
         await check();
       } else {
         const hash = await submitWithdrawal(
-          publicClient(),
+          publicClient(s.network),
           provider,
           s.signed,
-          OFFICIAL_DEPLOYMENT,
+          s.deployment,
           wallet,
         );
         if (!current()) return;
         s.sendHash = hash;
-        setStatus(`Waiting for confirmation on ${NETWORK.name}…`);
+        setStatus(`Waiting for confirmation on ${network.name}…`);
         await confirmTransfer(s, current);
       }
     } finally {
@@ -665,7 +787,7 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
       return;
     }
     if (name === 'close-dialog' && s.dialog === 'recovery') return closeDialog(s);
-    if (s.pending) return;
+    if (s.pending || s.switching) return;
     s.message = s.error = s.dialogError = '';
     if (name === 'open-asset' || name === 'open-watch') {
       if (!s.verified) return;
@@ -677,7 +799,10 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
     switch (name) {
       case 'switch-watch':
         return openWatch(el.dataset.address);
+      case 'scan':
+        return findNetworks(s);
       case 'retry':
+        void findNetworks(s);
         return check();
       case 'edit-watch':
         return onWatchEntry(s.address);
@@ -697,6 +822,7 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
         break;
       }
       case 'refresh':
+        if (!s.search) void findNetworks(s);
         return check();
       case 'create':
         if (s.mode !== 'owner' || !s.absent || s.mismatch) return;
@@ -741,7 +867,7 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
           'Signing with both keys…',
           async (s, current) => {
             const keys = getKeys();
-            const req = authorizeTransferRequest(s.request, keys);
+            const req = authorizeTransferRequest(s.request, keys, s.deployment);
             if (s.mode !== 'owner' || s.mismatch || s.absent || req.vault !== s.address)
               throw new Error('Unlock the keys for this vault.');
             const signatures = await signDigest(req.digest, (stage) => {
@@ -750,7 +876,7 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
               draw();
             });
             if (!current() || !sameKeys(keys, getKeys())) return;
-            s.signed = makeSignedWithdrawal(req.vault, req.withdrawal, { ...keys, ...signatures });
+            s.signed = makeSignedWithdrawal(req.vault, req.withdrawal, { ...keys, ...signatures }, s.network.id);
           },
           '.ws-transfer h2',
           'sign',
@@ -798,7 +924,7 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
     event.preventDefault();
     const form = event.target,
       s = session;
-    if (!s || s.pending) return;
+    if (!s || s.pending || s.switching) return;
     try {
       switch (form.dataset.form) {
         case 'recovery': {
@@ -831,12 +957,12 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
           return task(
             'Preparing transfer…',
             async (s, current) => {
-              const req = await prepareTransferRequest(publicClient(), {
+              const req = await prepareTransferRequest(publicClient(s.network), {
                 ...s.draft,
                 vault: s.address,
                 recipient: s.draft.recipient.trim(),
                 amount: s.draft.amount.trim(),
-              });
+              }, s.deployment);
               if (current()) s.request = req;
             },
             '.ws-transfer h2',
@@ -846,11 +972,11 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
         case 'asset': {
           if (!s.verified) return;
           const a = s.asset;
-          const desc = manualAsset(a.kind, a.contract.trim(), a.kind === 1 ? '0' : a.id);
+          const desc = manualAsset(a.kind, a.contract.trim(), a.kind === 1 ? '0' : a.id, s.network.id);
           return task(
             'Checking token…',
             async (s, current) => {
-              const row = await readAsset(publicClient(), s.address, desc);
+              const row = await readAsset(publicClient(s.network), s.address, desc);
               if (!current() || !s.verified) return;
               s.record.assets = mergeAssets(s.record.assets, [desc]);
               s.rows = mergeAssets(s.rows || [], [row]);
@@ -870,5 +996,5 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
       report(err);
     }
   });
-  return { openKeys, openWatch, openSaved, hasSaved, close };
+  return { openKeys, openWatch, openSaved, hasSaved, close, changeNetwork, get network() { return network; } };
 }

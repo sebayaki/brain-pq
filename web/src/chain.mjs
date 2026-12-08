@@ -23,18 +23,12 @@ import {
   zeroHash,
 } from 'viem';
 import { mlKeyCommitment, prepareMLKey } from './prepared-ml-key.mjs';
-import deployment from './deployment.json' with { type: 'json' };
-import { NETWORK, RPC_URLS, networkName } from './network.mjs';
+import { deploymentFor } from './deployments.mjs';
+import { DEFAULT_NETWORK, networkName, transactionGas } from './network.mjs';
 import { connectWallet } from './wallets.mjs';
 import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
 import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
 
-// Only a reviewed release can set this manifest. Never populate it from storage or URLs.
-if (deployment && deployment.chainId !== NETWORK.id) {
-  throw new Error('The deployment manifest does not match the client network.');
-}
-export const OFFICIAL_DEPLOYMENT = deployment;
-const GAS_CAP = 16_777_216n;
 const fields = [
   { name: 'kind', type: 'uint8' },
   { name: 'token', type: 'address' },
@@ -61,19 +55,15 @@ const vaultAbi = parseAbi([
 ]);
 const UINT_MAX = 2n ** 256n - 1n;
 
-let reader;
-export function publicClient() {
-  reader ??= createPublicClient({
-    chain: NETWORK,
-    cacheTime: 0,
-    // Token contracts are untrusted. Never fetch the URLs of an offchain lookup they request.
-    ccipRead: false,
-    transport: fallback(
-      RPC_URLS.map((url) => http(url, { timeout: 8000, retryCount: 0 })),
-      { retryCount: 0 },
-    ),
-  });
-  return reader;
+const readers = new Map();
+export function publicClient(network = DEFAULT_NETWORK) {
+  if (!readers.has(network.id)) {
+    readers.set(network.id, createPublicClient({
+      chain: network, cacheTime: 0, ccipRead: false,
+      transport: fallback(network.rpcUrls.default.http.map(url => http(url, { timeout: 5500, retryCount: 0 })), { retryCount: 0 }),
+    }));
+  }
+  return readers.get(network.id);
 }
 
 export function checkedAddress(value, allowZero = false) {
@@ -118,12 +108,12 @@ function commitments(keys) {
 }
 
 function official(deployment) {
-  if (!deployment) throw new Error(`The ${NETWORK.name} deployment has not been released.`);
+  if (!deployment) throw new Error(`The ${DEFAULT_NETWORK.name} deployment has not been released.`);
   networkName(deployment.chainId);
   return deployment;
 }
 
-export function predictVault(keys, deployment = OFFICIAL_DEPLOYMENT) {
+export function predictVault(keys, deployment = deploymentFor(DEFAULT_NETWORK.id)) {
   const d = official(deployment);
   const args = encodeAbiParameters(
     [{ type: 'address' }, { type: 'address' }, { type: 'bytes32' }, { type: 'bytes32' }],
@@ -136,6 +126,8 @@ export function predictVault(keys, deployment = OFFICIAL_DEPLOYMENT) {
   });
 }
 
+export class DeploymentUnavailableError extends Error {}
+
 async function verifyFactory(client, deployment) {
   const d = official(deployment);
   if ((await client.getChainId()) !== d.chainId)
@@ -146,13 +138,18 @@ async function verifyFactory(client, deployment) {
     [d.mlVerifier, d.mlCodeHash],
     [d.keccakHelper, d.helperCodeHash],
   ];
-  await Promise.all(
+  const checks = await Promise.allSettled(
     locations.map(async ([address, expected]) => {
       const code = await client.getCode({ address });
-      if (!code || code === '0x' || keccak256(code) !== expected)
+      if (!code || code === '0x') {
+        if (address === d.factory) throw new DeploymentUnavailableError('The official factory is not deployed on ' + networkName(d.chainId) + '.');
+        throw new Error('Verifier bytecode differs from the release.');
+      }
+      if (keccak256(code) !== expected)
         throw new Error('Deployment bytecode differs from the release.');
     }),
   );
+  for (const check of checks) if (check.status === 'rejected') throw check.reason;
   const [slh, ml] = await Promise.all(
     ['slhVerifier', 'mlVerifier'].map((functionName) =>
       client.readContract({ address: d.factory, abi: factoryAbi, functionName }),
@@ -209,12 +206,24 @@ async function readVaultField(client, address, functionName) {
   }
 }
 
-export async function inspectVault(client, input, deployment = OFFICIAL_DEPLOYMENT) {
+export async function lookupOwnerVault(client, keys, deployment) {
+  const d = await verifyFactory(client, deployment);
+  const address = await checkedPrediction(client, keys, d);
+  const code = await client.getCode({ address });
+  if (code === undefined || code === '0x') return { address, vault: null };
+  return { address, vault: await inspectDeployed(client, address, d, keys) };
+}
+
+export async function inspectVault(client, input, deployment = deploymentFor(client?.chain?.id ?? DEFAULT_NETWORK.id)) {
   const address = checkedAddress(input);
   const d = await verifyFactory(client, deployment);
   const code = await client.getCode({ address });
   if (code === undefined || code === '0x') throw new NotBrainPQVaultError(true);
   if (!code) throw new Error('Could not read the vault bytecode.');
+  return inspectDeployed(client, address, d);
+}
+
+async function inspectDeployed(client, address, d, expectedKeys) {
   const [slhKeyHash, mlKeyHash, nonce, slh, ml] = await Promise.all(
     ['slhKeyHash', 'mlKeyHash', 'nonce', 'slhVerifier', 'mlVerifier'].map((name) =>
       readVaultField(client, address, name),
@@ -225,7 +234,8 @@ export async function inspectVault(client, input, deployment = OFFICIAL_DEPLOYME
     mlKeyHash === zeroHash ||
     getAddress(slh) !== getAddress(d.slhVerifier) ||
     getAddress(ml) !== getAddress(d.mlVerifier) ||
-    (await checkedPrediction(client, { slhKeyHash, mlKeyHash }, d)) !== address
+    (expectedKeys ? slhKeyHash !== expectedKeys.slhKeyHash || mlKeyHash !== expectedKeys.mlKeyHash
+      : (await checkedPrediction(client, { slhKeyHash, mlKeyHash }, d)) !== address)
   ) {
     throw new NotBrainPQVaultError();
   }
@@ -245,9 +255,7 @@ async function send(client, provider, from, to, data, expectedChainId, signal) {
   signal?.throwIfAborted();
   const tx = { account: from, to, data, value: 0n };
   await client.call(tx);
-  const estimate = await client.estimateGas(tx);
-  if (estimate > GAS_CAP) throw new Error('This transaction exceeds the Ethereum gas limit.');
-  const padded = (estimate * 11n) / 10n;
+  const gas = transactionGas(await client.estimateGas(tx), expectedChainId);
   const [accounts, chainId] = await Promise.all([
     provider.request({ method: 'eth_accounts' }),
     provider.request({ method: 'eth_chainId' }),
@@ -270,7 +278,7 @@ async function send(client, provider, from, to, data, expectedChainId, signal) {
           to,
           data,
           value: '0x0',
-          gas: toHex(padded > GAS_CAP ? GAS_CAP : padded),
+          gas: toHex(gas),
         },
       ],
     }),
@@ -295,7 +303,7 @@ export async function createVault(
   client,
   provider,
   keys,
-  deployment = OFFICIAL_DEPLOYMENT,
+  deployment = deploymentFor(client?.chain?.id ?? DEFAULT_NETWORK.id),
   wallet = {},
 ) {
   const d = await verifyFactory(client, deployment);
@@ -349,7 +357,7 @@ export function normalizeWithdrawal(input) {
   return w;
 }
 
-export function withdrawalDigest(vault, withdrawal, chainId = NETWORK.id) {
+export function withdrawalDigest(vault, withdrawal, chainId = DEFAULT_NETWORK.id) {
   return hashTypedData({
     domain: {
       name: 'BrainPQVault',
@@ -363,7 +371,7 @@ export function withdrawalDigest(vault, withdrawal, chainId = NETWORK.id) {
   });
 }
 
-export function makeSignedWithdrawal(vault, withdrawal, proofs, chainId = NETWORK.id) {
+export function makeSignedWithdrawal(vault, withdrawal, proofs, chainId = DEFAULT_NETWORK.id) {
   const w = normalizeWithdrawal(withdrawal);
   const address = checkedAddress(vault);
   return {
@@ -378,7 +386,7 @@ export function makeSignedWithdrawal(vault, withdrawal, proofs, chainId = NETWOR
   };
 }
 
-export function verifySignedWithdrawal(signed, expectedChainId = NETWORK.id) {
+export function verifySignedWithdrawal(signed, expectedChainId = DEFAULT_NETWORK.id) {
   if (signed.chainId !== expectedChainId)
     throw new Error(`This withdrawal does not belong to ${networkName(expectedChainId)}.`);
   const verified = makeSignedWithdrawal(signed.vault, signed.withdrawal, signed, expectedChainId);
@@ -402,7 +410,7 @@ export async function submitWithdrawal(
   client,
   provider,
   input,
-  deployment = OFFICIAL_DEPLOYMENT,
+  deployment = deploymentFor(client?.chain?.id ?? DEFAULT_NETWORK.id),
   wallet = {},
 ) {
   const d = official(deployment);
@@ -454,6 +462,6 @@ export function withdrawalConfirmationError(receipt, signed, replacementReason) 
   if (replacementReason === 'cancelled') return 'Your wallet cancelled the transaction.';
   if (replacementReason === 'replaced')
     return 'Your wallet replaced the transaction. Check its details before preparing another transfer.';
-  if (receipt.status !== 'success') return 'The transfer reverted on Ethereum.';
+  if (receipt.status !== 'success') return 'The transfer reverted on the selected network.';
   return 'The confirmed transaction did not make this transfer. Check it in your wallet before preparing another.';
 }

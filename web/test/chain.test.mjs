@@ -19,7 +19,8 @@ import {
   parseAbiItem,
   zeroAddress,
 } from 'viem';
-import { NETWORK, CHAIN_HEX } from '../src/network.mjs';
+import { DEFAULT_NETWORK as NETWORK } from '../src/network.mjs';
+const CHAIN_HEX = '0x' + NETWORK.id.toString(16);
 import {
   NotBrainPQVaultError,
   withdrawalConfirmationError,
@@ -255,10 +256,13 @@ test('checks official factory, provenance, nonce, commitments, simulation and wa
     ),
     /account or network changed/,
   );
-  await assert.rejects(
-    submitWithdrawal({ ...client, estimateGas: async () => 1n << 25n }, provider, pkg, d),
-    /gas limit/,
-  );
+  const mainnet = setup({ slhKeyHash: keccak256(slhKey), mlKeyHash: mlKeyCommitment(mlKey) }, 1);
+  const mainMessage = hexToBytes(withdrawalDigest(mainnet.predicted, withdrawal, 1));
+  const mainPackage = makeSignedWithdrawal(mainnet.predicted, withdrawal, {
+    slhKey, mlKey, slhSignature: bytesToHex(slh_dsa_sha2_128s.sign(mainMessage, slh.secretKey)),
+    mlSignature: bytesToHex(ml_dsa44.sign(mainMessage, ml.secretKey)),
+  }, 1);
+  await assert.rejects(submitWithdrawal({ ...mainnet.client, estimateGas: async () => 1n << 25n }, mainnet.provider, mainPackage, mainnet.d), /gas limit/);
   await assert.rejects(
     submitWithdrawal({ ...client, getCode: async () => '0x6000' }, provider, pkg, d),
     /bytecode/,

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { formatUnits } from 'viem';
 import { assetsForNetwork } from './balances.mjs';
-import { NETWORK } from './network.mjs';
+import { DEFAULT_NETWORK, networkFor } from './network.mjs';
+import { networkPicker, networkTag } from './network-picker.mjs';
 import { describeTransferAmount } from './transfer-request.mjs';
 import { icon } from './icons.mjs';
 
@@ -44,11 +45,12 @@ const submit = (label) =>
 const field = (label, name, value, attrs) =>
   `<label class="pf-field"><span>${escape(label)}</span><input name="${name}" value="${escape(value)}" ${attrs} required></label>`;
 const item = (label, value) => `<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`;
-const txLink = (hash) =>
-  `<a class="pf-link" href="${NETWORK.blockExplorers.default.url}/tx/${escape(hash)}" target="_blank" rel="noreferrer">View transaction ${glyph('upRight', 14)}</a>`;
+const txLink = (hash, network) =>
+  `<a class="pf-link" href="${network.blockExplorers.default.url}/tx/${escape(hash)}" target="_blank" rel="noreferrer">View transaction ${glyph('upRight', 14)}</a>`;
 
-function holdingsName(asset) {
-  const coin = assetsForNetwork().find(
+function holdingsName(asset, network) {
+  if (asset.kind === 0) return [network.nativeCurrency.name, network.nativeCurrency.symbol === 'ETH' ? 'eth' : 'token', network.nativeCurrency.symbol];
+  const coin = assetsForNetwork(network.id).find(
     (a) => asset.kind < 2 && a.contract === (asset.contract?.toLowerCase() ?? null),
   );
   const names = {
@@ -97,12 +99,15 @@ function workspaceHeading(title, controls) {
 
 function watchLookup(s) {
   let title = 'Checking vault…';
-  let detail = `Looking for a BrainPQ vault on ${NETWORK.name}.`;
+  let detail = `Looking for a BrainPQ vault on ${s.network.name}.`;
   let controls = '';
   if (!s.checkingVerification && s.watchInvalid) {
-    title = 'Vault not found';
-    detail = `There is no deployed BrainPQ vault at this address on ${NETWORK.name}. Check the address or create a new vault.`;
-    controls = button('Edit address', 'edit-watch', { style: 'solid' }) +
+    title = s.scanning ? 'Searching networks…' : s.foundChains?.length ? 'Choose a deployed vault' : s.scanErrors ? 'Vault search incomplete' : 'Vault not found';
+    detail = s.scanning ? `No vault on ${s.network.name}. Checking the other networks for this address.`
+      : s.foundChains?.length ? `No vault on ${s.network.name}. Select a network above to see its holdings.`
+      : s.scanErrors ? 'No vault was found on the networks that responded. Retry the search or check the address.'
+      : 'No deployed BrainPQ vault was found at this address. Check the address or create a new vault.';
+    if (!s.scanning) controls = button('Edit address', 'edit-watch', { style: 'solid' }) +
       button('Create a vault', 'new-vault', { mark: 'add' });
   } else if (!s.checkingVerification && s.connectionError) {
     title = 'Unable to check vault';
@@ -112,8 +117,8 @@ function watchLookup(s) {
   }
 
   return `<div class="vault-workspace pf-lookup">
-    ${workspaceHeading(title, button('Close', 'exit', { mark: 'close' }))}
-    <div class="pf-lookup-result"><code>${escape(s.address)}</code>
+    ${workspaceHeading(title, networkPicker(s.network, s.foundChains, !!s.switching) + button('Close', 'exit', { mark: 'close' }))}
+    ${foundNetworks(s)}<div class="pf-lookup-result"><code>${escape(s.address)}</code>
       <p role="status">${escape(detail)}</p>
       ${controls ? `<div class="pf-action-row">${controls}</div>` : ''}
     </div></div>`;
@@ -132,16 +137,17 @@ function identity(s) {
           : s.absent
             ? 'Create your vault'
             : 'Find your vault';
+  const chooser = () => networkPicker(s.network, s.foundChains, !!(s.pending || s.switching));
   const heading = workspaceHeading(
     title,
-    (!owner ? button('Watchlist', 'open-watch', { mark: 'bookmarks' }) : '') +
+    (s.verified || s.mismatch ? chooser() : '') + (!owner ? button('Watchlist', 'open-watch', { mark: 'bookmarks' }) : '') +
       button(owner ? 'Lock & close' : 'Close', 'exit', { mark: owner ? 'lock' : 'close' }),
   );
   if (s.mismatch)
     return heading + `<p class="pf-intro">Enter the original passphrase and email salt you used for the vault you chose.</p>
       ${button('Try again', 'retry-unlock', { style: 'solid', mark: 'key' })}`;
   if (!s.address)
-    return heading + `<p class="pf-intro">Your keys are ready on this device. Vault creation requires a verified BrainPQ deployment on ${escape(NETWORK.name)}.</p>`;
+    return heading + chooser();
   const native = s.rows?.find((a) => a.kind === 0);
   const amount = native?.balance != null ? balance(native) : null;
   const info = s.checkingVerification
@@ -164,24 +170,25 @@ function identity(s) {
         ? button('Unlock to send', 'unlock', { style: 'light', mark: 'key' })
         : '';
   const addressLabel = s.verified ? 'Vault address' : 'Predicted vault address';
-  const shelf = s.verified || s.rows
-    ? `<div class="pf-native"><span>${(native?.stale || s.connectionError) && amount != null ? 'Last checked ETH balance' : 'ETH balance'}</span><p>${amount == null ? (s.loading ? '<i class="pf-loading-ledger" aria-label="Loading balance"></i>' : '<span class="pf-no-amount">Unavailable</span>') : `<strong title="${escape(amount)} ETH" aria-label="${escape(amount)} ETH">${escape(summaryAmount(amount))}</strong><small>ETH</small>`}</p></div>`
+  const shelf = s.verified
+    ? `<div class="pf-native"><span>${(native?.stale || s.connectionError) && amount != null ? 'Last checked ' : ''}${s.network.nativeCurrency.symbol} balance</span><p>${amount == null ? (s.loading ? '<i class="pf-loading-ledger" aria-label="Loading balance"></i>' : '<span class="pf-no-amount">Unavailable</span>') : `<strong title="${escape(amount)} ${s.network.nativeCurrency.symbol}" aria-label="${escape(amount)} ${s.network.nativeCurrency.symbol}">${escape(summaryAmount(amount))}</strong><small>${s.network.nativeCurrency.symbol}</small>`}</p></div>`
     : '';
   const copyLabel = s.copied ? 'Address copied' : 'Copy address';
-  const address = `<div class="pf-address">
+  const address = s.verified || s.absent ? `<div class="pf-address">
     <span>${addressLabel}</span>
     <div><code>${escape(s.address)}</code><button type="button" data-action="copy" class="pf-icon-button" data-copied="${!!s.copied}" aria-label="${copyLabel}" aria-describedby="vault-address-risk" title="${copyLabel}">${glyph('copy', 16)}${glyph('check', 16)}</button></div>
     <p class="pf-address-notice" id="vault-address-risk"><strong>Unaudited research preview.</strong> Use it at your own risk. <a href="https://github.com/sebayaki/brain-pq" target="_blank" rel="noreferrer">Review codebase</a></p>
-  </div>`;
-  const creationLink = s.createHash ? txLink(s.createHash) : '';
+    ${s.absent ? '<p class="pf-before-deposit">Wait for vault creation to be confirmed here before depositing.</p>' : ''}
+  </div>` : '';
+  const creationLink = s.createHash ? txLink(s.createHash, s.network) : '';
   if (owner && s.absent && !s.verified && !s.loading && !s.connectionError) {
     return `${heading}<section class="pf-creation" aria-label="Vault creation">
       <div class="pf-creation-main">
         <span class="pf-creation-status">${s.walletOperation === 'create' ? 'Vault creation' : info}</span>
-        ${address}${primary}${creationLink}
+        ${address}<div class="pf-chain-actions">${chooser()}${primary}</div>${creationLink}
       </div>
       <dl class="pf-creation-roles">
-        <div><dt>${glyph('wallet', 21)}Who can create it?</dt><dd>Any Ethereum wallet can pay the network gas. Only your two keys can authorize withdrawals.</dd></div>
+        <div><dt>${glyph('wallet', 21)}Who can create it?</dt><dd>Any wallet on ${escape(s.network.name)} can pay the network gas. Only your two keys can authorize withdrawals.</dd></div>
         <div><dt>${glyph('key', 21)}How do I recover it?</dt><dd>Use your original passphrase and the same email salt, if you added one, to restore both keys.</dd></div>
       </dl>
     </section>`;
@@ -190,7 +197,7 @@ function identity(s) {
     ? '<p class="pf-summary-note">Connect to the network to check whether this vault exists.</p>'
     : '';
   return `${heading}<section class="pf-account" aria-label="Vault summary"><div class="pf-account-info"><span class="pf-mode">${glyph(s.verified ? 'verified' : owner ? 'key' : 'watch', 15)}${info}</span>
-    ${address}${hint}${primary}${creationLink}</div>${shelf}</section>`;
+    ${address}${hint}<div class="pf-chain-actions">${!s.verified ? chooser() : ''}${primary}</div>${creationLink}</div>${shelf}</section>`;
 }
 
 function emptyPortfolio(s) {
@@ -199,8 +206,8 @@ function emptyPortfolio(s) {
     s.discovery !== 'complete'
       ? 'Tokens can also be added by contract address.'
       : s.verified
-        ? `Receive ${NETWORK.name} ETH or tokens at the vault address above.`
-        : `No assets were found for this address on ${NETWORK.name}.`;
+        ? `Receive ${s.network.name} ${s.network.nativeCurrency.symbol} or tokens at the vault address above.`
+        : `No assets were found for this address on ${s.network.name}.`;
   return `<div class="pf-empty"><svg aria-hidden="true" width="74" height="57" viewBox="0 0 74 57" fill="none" stroke="currentColor" stroke-linejoin="round">
    <path d="m7 37 28 13 31-14-29-13z" fill="var(--pf-tint)"/><path d="m7 31 28 13 31-14-29-13z" fill="var(--pf-surface)"/>
    <path d="m7 25 28 13 31-14-29-13z" fill="var(--pf-tint)"/><path d="m37 4 7 10-7 5-7-5z" fill="var(--pf-surface)"/><path d="m30 16 7 6 7-6-7 11z" fill="var(--pf-surface)"/></svg>
@@ -221,7 +228,7 @@ function holdings(s) {
   const showTransferColumn = s.mode === 'owner' && s.verified;
   const rows = (s.rows || []).flatMap((asset, index) => {
     if (asset.balance === 0n) return [];
-    const [name, mark, symbol] = holdingsName(asset);
+    const [name, mark, symbol] = holdingsName(asset, s.network);
     const stale = asset.stale || !!s.connectionError;
     const canSend =
       !s.checkingVerification &&
@@ -231,7 +238,7 @@ function holdings(s) {
       !s.request &&
       !s.signed;
     const detail =
-      mark === 'eth' ? 'Native asset' : mark === 'token' ? short(asset.contract) : symbol;
+      asset.kind === 0 ? 'Native asset' : mark === 'token' ? short(asset.contract) : symbol;
     const units = asset.balance == null || asset.decimals == null || asset.kind >= 2 ? '' : symbol;
     return [
       `<tr><th scope="row"><div class="pf-asset"><span class="pf-coin pf-coin-${mark}">${glyph(mark, 21)}</span><div><strong>${escape(name)}</strong><small title="${escape(asset.contract)}">${escape(detail)}</small></div></div></th>
@@ -265,7 +272,7 @@ function holdings(s) {
     if (status)
       body += `<div class="pf-discovery" role="status"><span>${escape(status)}</span>${retry ? button('Retry', 'retry') : ''}</div>`;
   }
-  return `<section class="pf-holdings" aria-labelledby="holdings-title"><div class="pf-section-head"><h2 id="holdings-title">Holdings</h2>
+  return `<section class="pf-holdings" aria-labelledby="holdings-title"><div class="pf-section-head"><div class="pf-holdings-title"><h2 id="holdings-title">Holdings</h2><span class="chain-tag">${networkTag(s.network)}</span></div>
     ${failed ? '' : `<div class="pf-tools">${button('Add token', 'open-asset', { mark: 'add' })}${retry || checking ? '' : button('Refresh', 'refresh', { mark: 'refresh' })}</div>`}</div>${body}</section>`;
 }
 
@@ -306,9 +313,9 @@ function transfer(s) {
     const seconds = BigInt(w.deadline);
     const expires =
       seconds <= 8640000000000n ? new Date(Number(seconds) * 1000).toLocaleString() : w.deadline;
-    content = `<p class="pf-send-amount">${escape(describeTransferAmount(w, p.chainId, s.draft?.asset))}</p><dl class="pf-receipt">${item('Recipient', w.recipient)}${item('From vault', p.vault)}${item('Network', NETWORK.name)}
+    content = `<p class="pf-send-amount">${escape(describeTransferAmount(w, p.chainId, s.draft?.asset))}</p><dl class="pf-receipt">${item('Recipient', w.recipient)}${item('From vault', p.vault)}${item('Network', networkFor(p.chainId).name)}
       ${w.kind !== 0 ? item(kinds[w.kind] + ' contract', w.token) : ''}${w.kind >= 2 ? item('Token ID', w.tokenId) : ''}${item('Expires', expires)}</dl>`;
-    if (s.sendHash) content += txLink(s.sendHash);
+    if (s.sendHash) content += txLink(s.sendHash, s.network);
     if (s.walletOperation === 'withdraw') {
       controls = walletStatus(s.pending);
     } else if (s.sendHash) {
@@ -318,7 +325,7 @@ function transfer(s) {
     } else if (s.signed) {
       content += `<div class="pf-signed-note">${glyph('check', 18)}<div>
         <strong>Both post-quantum keys derived from your passphrase have signed this transfer.</strong>
-        <p>Any Ethereum wallet can submit it and pay the network fee.</p></div></div>`;
+        <p>Any wallet on ${escape(s.network.name)} can submit it and pay the network fee.</p></div></div>`;
       controls =
         (s.verified
           ? button('Submit with wallet', 'broadcast', { style: 'solid', mark: 'upRight' })
@@ -333,7 +340,7 @@ function transfer(s) {
     }
   } else {
     const { asset, recipient, amount } = s.draft;
-    const [name, , symbol] = holdingsName(asset);
+    const [name, , symbol] = holdingsName(asset, s.network);
     title = `Send ${name}`;
     const label =
       asset.kind === 1 && asset.decimals == null
@@ -403,11 +410,22 @@ function portfolioDialog(s) {
   return `<dialog data-dialog="${s.dialog}" class="portfolio-dialog" aria-labelledby="portfolio-dialog-title"><header><h2 id="portfolio-dialog-title">${title}</h2><button class="pf-close" aria-label="Close dialog" data-action="close-dialog" type="button">${glyph('close')}</button></header>
     ${body}<p class="pf-dialog-status" role="${s.dialogError ? 'alert' : 'status'}" ${s.dialogError || (s.pending && s.dialog !== 'recovery') ? '' : 'hidden'}>${escape(s.dialogError || s.pending)}</p></dialog>`;
 }
-export function panelMarkup(s) {
+function foundNetworks(s) {
+  if (!s.scanning && !s.foundChains?.length && !s.scanErrors) return '';
+  const buttons = (s.foundChains ?? []).map(id => {
+    const n = networkFor(id);
+    return `<button type="button" class="chain-found" data-chain-id="${id}" aria-pressed="${id === s.network.id}" ${s.pending || s.switching ? 'disabled' : ''}>${networkTag(n)}</button>`;
+  }).join('');
+  return `<div class="pf-found-list">${buttons ? '<span>Vault found on</span>' + buttons : ''}
+    <span role="status">${s.scanning ? 'Checking other networks…' : s.scanErrors ? 'Some networks could not be checked.' : ''}</span>
+    ${s.scanErrors && !s.scanning ? button('Retry search', 'scan') : ''}</div>`;
+}
+export function panelMarkup(input) {
+  const s = { network: DEFAULT_NETWORK, ...input };
   if (s.mode === 'watch' && !s.verified) return watchLookup(s);
-  const inventory = !s.mismatch && (s.verified || s.rows);
+  const inventory = !s.mismatch && s.verified;
   const feedback = s.error || (!s.transferStep && !s.walletOperation && s.pending) || s.message || (!inventory && s.connectionError);
-  return `<div class="vault-workspace">${identity(s)}
+  return `<div class="vault-workspace">${identity(s)}${foundNetworks(s)}
     ${!s.dialog && feedback ? `<div class="pf-status" role="${s.error || s.connectionError ? 'alert' : 'status'}">${escape(feedback)}${s.connectionError && !inventory ? button('Retry', 'retry') : ''}</div>` : ''}
     ${transfer(s)}${inventory ? holdings(s) : ''}${fingerprints(s.mode === 'owner' ? s.keys : s.verified)}
     ${portfolioDialog(s)}</div>`;

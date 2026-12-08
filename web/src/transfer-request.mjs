@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { formatUnits, zeroAddress } from 'viem';
-import { NETWORK, networkName } from './network.mjs';
+import { deploymentFor } from './deployments.mjs';
+import { DEFAULT_NETWORK, networkName } from './network.mjs';
 import { assetsForNetwork } from './balances.mjs';
 import {
-  OFFICIAL_DEPLOYMENT,
   checkedAddress,
   inspectVault,
   normalizeWithdrawal,
@@ -40,7 +40,7 @@ export function baseUnits(amount, decimals) {
 export async function prepareTransferRequest(
   client,
   { vault, asset, recipient, amount },
-  deployment = OFFICIAL_DEPLOYMENT,
+  deployment = deploymentFor(client?.chain?.id ?? DEFAULT_NETWORK.id),
   now = Date.now(),
 ) {
   const v = await inspectVault(client, vault, deployment);
@@ -71,10 +71,10 @@ export async function prepareTransferRequest(
 export function authorizeTransferRequest(
   request,
   keys,
-  deployment = OFFICIAL_DEPLOYMENT,
+  deployment = deploymentFor(request.chainId),
   now = Date.now(),
 ) {
-  if (!deployment) throw new Error(`The ${NETWORK.name} deployment has not been released.`);
+  if (!deployment) throw new Error(`The ${DEFAULT_NETWORK.name} deployment has not been released.`);
   if (request.chainId !== deployment.chainId)
     throw new Error(`This transfer does not belong to ${networkName(deployment.chainId)}.`);
   if (!keys || predictVault(keys, deployment) !== request.vault)
@@ -88,7 +88,7 @@ export function authorizeTransferRequest(
   return request;
 }
 
-export function describeTransferAmount(withdrawal, chainId = NETWORK.id, selectedAsset) {
+export function describeTransferAmount(withdrawal, chainId = DEFAULT_NETWORK.id, selectedAsset) {
   const { amount, kind, token } = normalizeWithdrawal(withdrawal);
   const asset = fungibleAsset(kind, token, chainId, selectedAsset);
   if (asset?.decimals != null) {

@@ -2,9 +2,9 @@
 
 # BrainPQ
 
-An Ethereum vault you recover from a passphrase. **Every withdrawal requires two post-quantum signatures.**
+An EVM vault you recover from a passphrase. **Every withdrawal requires two post-quantum signatures.**
 
-[Try BrainPQ on Sepolia](https://brainpq.sebayaki.com/) · [Security model](#security-model) · [Build and verify](#build-and-verify)
+[Open BrainPQ](https://brainpq.sebayaki.com/) · [Security model](#security-model) · [Build and verify](#build-and-verify)
 
 </div>
 
@@ -13,13 +13,13 @@ An Ethereum vault you recover from a passphrase. **Every withdrawal requires two
   <img src="web/assets/readme-flow.svg" width="388" alt="The hash-based SLH-DSA key and the lattice-based ML-DSA key sign the same withdrawal. The vault requires both signatures.">
 </p>
 
-**Sepolia research preview. Use at your own risk.** BrainPQ’s contracts are unaudited. Review the client and contract code and verify the deployment before use. Use test assets only.
+**Unaudited research preview. Use at your own risk.** BrainPQ’s contracts are unaudited. Review the client and contract code and verify the deployment before use.
 
 ## Using a vault
 
-1. **Create or find a vault.** Enter a passphrase and optional email salt. The client derives both keys and predicts the vault address on your device. Before creating a vault, re-enter the inputs to verify that they recover the same address and acknowledge that lost inputs cannot be reset. Any wallet can create the vault for the cost of network gas. Withdrawals require both signatures, even from the wallet that created it.
-2. **Receive or watch.** After creation is confirmed, send ETH, ERC-20 tokens, ERC-721 NFTs or ERC-1155 items to the vault address. **Watch vault** opens a verified vault's holdings with just its address.
-3. **Withdraw.** Unlock with the same inputs, choose **Send** on a holding and review the transfer. **Sign transfer** produces both signatures locally. **Submit with wallet** lets any Ethereum wallet broadcast and pay gas.
+1. **Create or find a vault.** Enter a passphrase and optional email salt. Choose a network. The client derives both keys locally and checks its address prediction against the selected factory before showing the address. Before creating a vault, re-enter the inputs to verify that they recover the same address and acknowledge that lost inputs cannot be reset. Any wallet can create the vault for the cost of network gas. Withdrawals require both signatures, even from the wallet that created it.
+2. **Receive or watch.** After creation is confirmed on your chosen network, send its native currency, ERC-20 tokens, ERC-721 NFTs or ERC-1155 items to the vault address. **Watch vault** searches supported networks for the address. Select a discovered chain to see its verified holdings.
+3. **Withdraw.** Unlock with the same inputs, choose **Send** on a holding and review the transfer. **Sign transfer** produces both signatures locally. **Submit with wallet** lets any compatible wallet broadcast and pay gas.
 
 ## Security model
 
@@ -55,7 +55,7 @@ The 256-bit root yields at most $2^{256}$ distinct seed pairs. With a known emai
 ### Remaining risks
 
 - **Lost or exposed inputs affect both keys.** Anyone who learns the passphrase and salt can regenerate both. There is no password reset, administrator override or key rotation.
-- **The client and chain remain trusted.** A compromised browser or modified HTML can capture the inputs or sign the wrong transfer. Ethereum consensus and the on-chain verifier implementations are also part of the security model. Transfers are public, and holdings lookups reveal the vault address to public network services.
+- **The client and chain remain trusted.** A compromised browser or modified HTML can capture the inputs or sign the wrong transfer. The selected chain’s consensus and the on-chain verifier implementations are also part of the security model. Transfers are public, and holdings lookups reveal the vault address to public network services.
 - **Key preparation trades creation gas for cheaper withdrawals.** The factory expands the 1,312-byte ML public key once. It commits to 20,544 bytes comprising the public-key digest, transformed public vector, and expanded matrix. The client regenerates these public bytes offline and includes them with each withdrawal. The vault checks their hash before running both verifiers. [Solidity preparation](contracts/src/MLDSAKey.sol) · [Client preparation](web/src/prepared-ml-key.mjs)
 - **A verifier bug can lock funds.** The on-chain ML-DSA-44 verifier and its Keccak helper use unaudited research code from Fireblocks. If either signature verifier consistently rejects a vault’s valid signatures, even the owner can lose access to its funds. The factory checks a minimum count of large centered coefficients. Honest key generation is established locally by the client. The shared Keccak helper is bound by runtime hash. Its underlying permutation bytecode has no preserved source generator. [Pinned upstream safety report](https://github.com/fireblocks-labs/evm-ml-dsa-verifier/blob/cca262b537a5ac2ee55efb427e5c61de0308e566/docs/SAFETY.md) · [Helper provenance](https://github.com/fireblocks-labs/evm-ml-dsa-verifier/blob/cca262b537a5ac2ee55efb427e5c61de0308e566/helpers/README.md)
 
@@ -81,19 +81,30 @@ forge test
 FOUNDRY_PROFILE=fork forge test -vv
 ```
 
-To exercise the release manifest and web submission path end to end, start a disposable node with `anvil --chain-id 11155111 --hardfork amsterdam --gas-limit 200000000`. From the repository root run `node contracts/scripts/smoke-prepared-vault.mjs`. It deploys the shared contracts locally, creates a vault, and prints gas from two successive ETH withdrawal receipts.
+To exercise vault creation and both signatures locally, start Anvil on the desired chain ID. For Ethereum, run `anvil --chain-id 1 --hardfork cancun` and `node contracts/scripts/smoke-prepared-vault.mjs 8545 ethereum` in another terminal. For Sepolia, use `anvil --chain-id 11155111 --hardfork amsterdam --gas-limit 200000000` and pass `sepolia` instead. The smoke test accepts only a loopback Anvil node and estimates deployment gas on that node.
 
 Open `dist/index.html` directly, or choose **Offline Client** in the app to save the single-file client. Key recovery works offline. Fetching balances and submitting transactions require a connection. The build writes the HTML checksum to `dist/SHA256SUMS.txt`.
 
-The Sepolia factory (chain ID `11155111`) was deployed at block **12,293,083**. The client pins the factory, both signature verifiers and the Keccak helper to their deployed code hashes. [Factory on Etherscan](https://sepolia.etherscan.io/address/0xe26c4d806d6E80C7A689F07577CACCe7FAd2D6D9) · [Addresses and deployment transactions](web/src/deployment.json)
-
-To reproduce the deployment checks, set `SEPOLIA_RPC_URL` to an archive endpoint and run `node contracts/scripts/verify-sepolia.mjs <slh-tx> <helper-tx> <ml-tx> <factory-tx>` after building the contracts. The script compares each deployment transaction and its on-chain code with the local build, checks the factory wiring and reproduces a CREATE2 vault address. [Verification script](contracts/scripts/verify-sepolia.mjs)
+The client starts on Sepolia and remembers your network selection. Published deployments are generated from transaction receipts. A network awaiting receipt publication can use the pinned CREATE2 plan only after the live factory, its verifiers and the predicted vault address pass the same checks. [Release registry](web/src/deployment.json)
 
 ### Deploy to Sepolia or mainnet
 
-With the tools above installed, run `npm ci` and set `TEST_PRIVATE_KEY` in the repository's untracked `.env`. Use `BRAINPQ_ENV_FILE` to select an existing file elsewhere. Run `npm run deploy -- sepolia` to deploy with Sepolia ETH on chain `11155111`. For mainnet, choose `ethereum`, `base`, `arbitrum`, `optimism`, `bnb`, `robinhood`, `polygon`, `avalanche` or `arc`. To use a different RPC, set the uppercase target name followed by `_RPC_URL`, such as `SEPOLIA_RPC_URL`.
+From the repository root, run `npm ci` and set `TEST_PRIVATE_KEY` in the untracked `.env`. Use `BRAINPQ_ENV_FILE` to select an existing file elsewhere. To use a different RPC, set the uppercase target name followed by `_RPC_URL`, such as `SEPOLIA_RPC_URL`. Run the command for the network you intend to deploy to.
 
-Each command signs locally and pays network gas for up to four CREATE2 transactions. All targets use the same salts and predicted factory address, `0x99fac7694d5005650b2341a4136320772D17cc18`. The command verifies the canonical deployer, all four init code hashes, and the deployed runtime at each address. Rerunning skips matching contracts and checks for pending transactions recorded in `contracts/deployments/<network>/`. The web client's deployment manifest is configured separately. [Pinned addresses, salts and code hashes](contracts/scripts/mainnet-create2.json) · [CREATE2 deployer specification](https://eips.ethereum.org/EIPS/eip-7997)
+```sh
+npm run deploy -- ethereum
+npm run deploy -- base
+npm run deploy -- arbitrum
+npm run deploy -- optimism
+npm run deploy -- bnb
+npm run deploy -- robinhood
+npm run deploy -- polygon
+npm run deploy -- avalanche
+npm run deploy -- arc
+npm run deploy -- sepolia
+```
+
+Each command signs locally and pays network gas for up to four CREATE2 transactions. All targets use the same salts and predicted factory address, `0x99fac7694d5005650b2341a4136320772D17cc18`. The command verifies the canonical deployer, all four init code hashes, and the deployed runtime at each address. Rerunning skips matching contracts and checks for pending transactions recorded in `contracts/deployments/<network>/`. After confirmation the script verifies all four original transactions, checks the vault prediction and updates the release registry. If contracts were deployed separately, compile the contracts and run `npm run verify:deployment -- <network> <slh-tx> <helper-tx> <ml-tx> <factory-tx>` using an archive RPC for that network. Review and commit the resulting `web/src/deployment.json` to include the receipt-backed deployment in the offline client. The registry contains public deployment data only. [Pinned addresses, salts and code hashes](contracts/scripts/mainnet-create2.json) · [CREATE2 deployer specification](https://eips.ethereum.org/EIPS/eip-7997)
 
 Development releases use `0.x.y`. Increment the minor version for features, layout changes or incompatible changes to vault recovery. Pages increments the patch for other changes on `main`. Reserve **v1.0.0** for the first production release.
 

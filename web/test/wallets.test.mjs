@@ -8,7 +8,8 @@ import {
   walletErrorMessage,
   withWalletStatus,
 } from '../src/wallets.mjs';
-import { CHAIN_HEX, NETWORK } from '../src/network.mjs';
+import { DEFAULT_NETWORK as NETWORK } from '../src/network.mjs';
+const CHAIN_HEX = '0x' + NETWORK.id.toString(16);
 import { walletPickerMarkup } from '../src/wallet-picker.mjs';
 
 const account = '0x00000000000000000000000000000000000000A1';

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { open, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import {
   concat,
@@ -15,8 +15,19 @@ import {
   toHex,
   zeroHash,
 } from 'viem';
-import { sepolia } from 'viem/chains';
+import { networkFor } from '../../web/src/network.mjs';
 import plan from './mainnet-create2.json' with { type: 'json' };
+
+export function deploymentSettings(network) {
+  const envFile = process.env.BRAINPQ_ENV_FILE;
+  try {
+    process.loadEnvFile(envFile || new URL('../../.env', import.meta.url));
+  } catch (error) {
+    if (envFile || error.code !== 'ENOENT') throw error;
+  }
+  const url = process.env[network.key.toUpperCase() + '_RPC_URL'] || network.rpcUrls.default.http[0];
+  return { chain: network, transport: http(url) };
+}
 
 async function artifact(name) {
   const url = new URL(`../out/${name}.sol/${name}.json`, import.meta.url);
@@ -62,8 +73,9 @@ async function checkedContract(client, name, hash, compiled, args = []) {
   return { address, codeHash, block: receipt.blockNumber };
 }
 
-export async function verifySepoliaDeployment(client, hashes) {
-  assert.equal(await client.getChainId(), sepolia.id, 'Select Ethereum Sepolia');
+export async function verifyDeployment(client, hashes, chainId) {
+  const network = networkFor(chainId);
+  assert.equal(await client.getChainId(), network.id, 'RPC chain ID differs from the selected network');
   const [slhBuild, helperBuild, mlBuild, factoryBuild, vaultBuild] = await Promise.all(
     ['SLHDSA128s', 'KeccakHelper', 'MLDSA44', 'BrainPQFactory', 'BrainPQVault'].map(artifact),
   );
@@ -108,7 +120,7 @@ export async function verifySepoliaDeployment(client, hashes) {
     'Factory address prediction differs from the release build',
   );
   return {
-    chainId: sepolia.id,
+    chainId,
     factory: f.address,
     slhVerifier: slh.address,
     mlVerifier: ml.address,
@@ -123,16 +135,49 @@ export async function verifySepoliaDeployment(client, hashes) {
   };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const hashes = process.argv.slice(2);
-  assert.ok(
-    hashes.length === 4 && hashes.every((hash) => /^0x[0-9a-f]{64}$/i.test(hash)),
-    'Supply four deployment transaction hashes in order: SLH-DSA, Keccak helper, ML-DSA, factory',
-  );
-  const client = createPublicClient({
-    chain: sepolia,
-    transport: http(process.env.SEPOLIA_RPC_URL || 'https://ethereum-sepolia-rpc.publicnode.com'),
+// Serialize updates from different chains and publish the registry atomically.
+export async function publishManifest(manifest) {
+  const registry = new URL('../../web/src/deployment.json', import.meta.url);
+  const lock = new URL(registry.href + '.lock');
+  const temporary = new URL(registry.href + '.' + process.pid + '.tmp');
+  const handle = await open(lock, 'wx').catch(error => {
+    if (error.code === 'EEXIST') throw new Error('Another manifest update holds the registry lock. Retry verification when it finishes.');
+    throw error;
   });
-  const manifest = await verifySepoliaDeployment(client, hashes);
-  console.log(JSON.stringify(manifest, null, 2));
+  try {
+    const entries = JSON.parse(await readFile(registry, 'utf8'));
+    const pinned = plan.contracts;
+    const canonical = manifest.factory === pinned.BrainPQFactory.address &&
+      manifest.mlVerifier === pinned.MLDSA44.address && manifest.slhVerifier === pinned.SLHDSA128s.address &&
+      manifest.keccakHelper === pinned.KeccakHelper.address;
+    const current = entries.networks[manifest.chainId];
+    assert.ok(canonical || (current && current.factory === manifest.factory), 'Only the pinned infrastructure can be published');
+    assert.equal(manifest.vaultCreationCode, entries.vaultCreationCode, 'Vault creation code differs from this release');
+    const { vaultCreationCode, ...receipt } = manifest;
+    entries.networks[manifest.chainId] = receipt;
+    await writeFile(temporary, JSON.stringify(entries, null, 2) + '\n', { flush: true });
+    await rename(temporary, registry);
+  } finally {
+    await handle.close();
+    await unlink(lock);
+    await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; });
+  }
+}
+
+async function verifyFromCommandLine() {
+  const [target, ...hashes] = process.argv.slice(2);
+  const network = networkFor(target);
+  assert.ok(hashes.length === 4 && hashes.every(hash => /^0x[0-9a-f]{64}$/i.test(hash)),
+    'Supply the network and the four transaction hashes in order: SLH-DSA, Keccak helper, ML-DSA, factory');
+  const client = createPublicClient(deploymentSettings(network));
+  const manifest = await verifyDeployment(client, hashes, network.id);
+  await publishManifest(manifest);
+  console.log('Verified and recorded %s factory %s at block %s.', network.name, manifest.factory, manifest.fromBlock);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  verifyFromCommandLine().catch(error => {
+    console.error(error.shortMessage || error.message.split('\n')[0]);
+    process.exitCode = 1;
+  });
 }

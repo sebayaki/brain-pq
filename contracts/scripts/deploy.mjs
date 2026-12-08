@@ -4,23 +4,12 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { concat, createPublicClient, createWalletClient, encodeDeployData, getAddress, getCreate2Address, http, keccak256, parseTransaction, recoverTransactionAddress } from 'viem';
+import { concat, createPublicClient, createWalletClient, encodeDeployData, getAddress, getCreate2Address, keccak256, parseTransaction, recoverTransactionAddress } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { arbitrum, arc, avalanche, base, bsc, mainnet, optimism, polygon, robinhood, sepolia } from 'viem/chains';
+import { networkFor, transactionGas } from '../../web/src/network.mjs';
 import plan from './mainnet-create2.json' with { type: 'json' };
+import { deploymentSettings, publishManifest, verifyDeployment } from './verify-deployment.mjs';
 
-const networks = new Map([
-  ['ethereum', [mainnet, 'https://ethereum-rpc.publicnode.com']],
-  ['sepolia', [sepolia, 'https://ethereum-sepolia-rpc.publicnode.com']],
-  ['base', [base]],
-  ['arbitrum', [arbitrum]],
-  ['optimism', [optimism]],
-  ['bnb', [bsc, 'https://bsc-dataseed.bnbchain.org']],
-  ['robinhood', [robinhood]],
-  ['polygon', [polygon, 'https://polygon-bor-rpc.publicnode.com']],
-  ['avalanche', [avalanche]],
-  ['arc', [arc]],
-]);
 const contracts = fileURLToPath(new URL('../', import.meta.url));
 
 async function buildPlan() {
@@ -45,19 +34,12 @@ async function buildPlan() {
 
 async function deploy() {
   const [target, ...extra] = process.argv.slice(2);
-  assert.ok(networks.has(target) && extra.length === 0, 'Choose one network: ' + [...networks.keys()].join(', '));
-  const [chain, defaultUrl] = networks.get(target);
-  const envFile = process.env.BRAINPQ_ENV_FILE;
-  try {
-    process.loadEnvFile(envFile || join(contracts, '../.env'));
-  } catch (error) {
-    if (envFile || error.code !== 'ENOENT') throw error;
-  }
+  assert.ok(!extra.length, 'Choose one deployment network');
+  const chain = networkFor(target);
+  const settings = deploymentSettings(chain);
   const key = process.env.TEST_PRIVATE_KEY?.replace(/^0x/i, '');
   delete process.env.TEST_PRIVATE_KEY;
   const steps = await buildPlan();
-  const rpc = process.env[target.toUpperCase() + '_RPC_URL'] || defaultUrl || chain.rpcUrls.default.http[0];
-  const settings = { chain, transport: http(rpc) };
   const client = createPublicClient(settings);
   assert.equal(await client.getChainId(), chain.id, 'RPC chain ID does not match ' + chain.name);
   const verifiedCode = async (address, expectedHash) => {
@@ -101,8 +83,8 @@ async function deploy() {
       const call = { account: wallet.account.address, to: plan.proxy, data: step.data };
       const result = await client.call(call);
       assert.equal(getAddress(result.data), step.address, 'CREATE2 simulation returned an unexpected address');
-      const gas = await client.estimateGas(call);
-      const request = await wallet.prepareTransactionRequest({ to: plan.proxy, data: step.data, gas: (gas * 110n + 99n) / 100n });
+      const gas = transactionGas(await client.estimateGas(call), chain.id);
+      const request = await wallet.prepareTransactionRequest({ to: plan.proxy, data: step.data, gas });
       assert.ok(!previous || request.nonce > Number(BigInt(previous.nonce)), 'RPC nonce is stale; retry after the next block');
       const raw = await wallet.signTransaction(request);
       record = { chainId: chain.id, address: step.address, hash: keccak256(raw), raw };
@@ -130,6 +112,23 @@ async function deploy() {
     // Another sender may have deployed identical code while our transaction was pending.
     assert.ok(await verifiedCode(step.address, step.runtimeCodeHash), step.name + ' did not deploy: ' + receipt.transactionHash);
     console.log('%s verified at %s', step.name, step.address);
+  }
+  // An independent deployment may already occupy a pinned address. Require its original
+  // successful receipt before publishing the chain to the client.
+  const hashes = [];
+  for (const step of steps) {
+    try {
+      const record = JSON.parse(await readFile(join(records, step.name + '.json'), 'utf8'));
+      hashes.push(record.hash);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      break;
+    }
+  }
+  if (hashes.length === steps.length) {
+    await publishManifest(await verifyDeployment(client, hashes, chain.id));
+  } else {
+    console.log('Supply the four original deployment hashes to npm run verify:deployment -- ' + target + ' to publish the manifest.');
   }
   console.log('%s · BrainPQFactory %s', chain.name, plan.contracts.BrainPQFactory.address);
 }
