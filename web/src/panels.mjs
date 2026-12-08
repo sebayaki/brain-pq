@@ -348,7 +348,26 @@ function transfer(s) {
 function portfolioDialog(s) {
   if (!s.dialog) return '';
   let title, body;
-  if (s.dialog === 'asset') {
+  if (s.dialog === 'recovery') {
+    title = 'Confirm vault recovery';
+    const inputAttrs = 'autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"';
+    const networkFee = NETWORK.testnet ? NETWORK.name + ' ETH' : 'ETH';
+    body = `<p>Re-enter your original inputs to check that they recover this vault.</p>
+      <code class="pf-confirm-address">${escape(s.address)}</code>`;
+    if (s.pending) {
+      body += '<p class="pf-confirm-working">Deriving both signing keys again on this device.</p>';
+    } else {
+      body += `<form data-form="recovery" autocomplete="off">
+        <label class="pf-field"><span>Passphrase</span><input name="recovery-passphrase" type="password" ${inputAttrs} required autofocus></label>
+        <label class="pf-field"><span>Email salt <small>Optional</small></span><input name="recovery-email" type="text" inputmode="email" ${inputAttrs} aria-describedby="recovery-salt-hint"></label>
+        <p id="recovery-salt-hint">Leave blank if you originally left it blank.</p>
+        <div class="pf-recovery-roles"><p><strong>Anyone with these inputs can withdraw.</strong></p>
+          <p>The wallet you connect next only pays the 0.01 ${escape(networkFee)} creation fee and network gas.</p></div>
+        <label class="pf-loss-ack"><input type="checkbox" name="loss-ack" required>
+          <span>I understand that if I lose my passphrase or the email salt I used, I cannot recover my vault or its funds.</span></label>
+        <div class="pf-action-row">${submit('Verify and choose wallet')}${s.dialogError ? button('Start over', 'start-over') : ''}</div></form>`;
+    }
+  } else if (s.dialog === 'asset') {
     title = 'Add a token';
     const a = s.asset;
     body = `<form data-form="asset"><fieldset class="pf-segment"><legend>Token standard</legend><div>${kinds

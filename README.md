@@ -16,7 +16,7 @@ An Ethereum vault you recover from a passphrase. **Every withdrawal requires two
 
 ## Using a vault
 
-1. **Create or find a vault.** Enter a passphrase and optional email salt. The client derives both keys and predicts the vault address on your device. For a new vault, anyone can pay the **0.01 Sepolia ETH** creation fee plus gas. Paying for deployment grants no withdrawal rights.
+1. **Create or find a vault.** Enter a passphrase and optional email salt. The client derives both keys and predicts the vault address on your device. Before creating a vault, re-enter the inputs to verify that they recover the same address and acknowledge that lost inputs cannot be reset. Anyone can pay the **0.01 Sepolia ETH** creation fee plus gas. Paying for deployment grants no withdrawal rights.
 2. **Receive or watch.** After creation is confirmed, send ETH, ERC-20 tokens, ERC-721 NFTs or ERC-1155 items to the vault address. **Watch vault** opens a verified vault's holdings with just its address.
 3. **Withdraw.** Unlock with the same inputs, choose **Send** on a holding and review the transfer. **Sign transfer** produces both signatures locally. **Submit with wallet** lets any Ethereum wallet broadcast and pay gas. BrainPQ charges no deposit or withdrawal fee.
 

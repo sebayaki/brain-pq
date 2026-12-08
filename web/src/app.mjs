@@ -27,6 +27,7 @@ const workspace = initWorkspace({
   root: $('workspace-page'),
   getKeys: () => keys,
   signDigest,
+  verifyRecovery,
   notify,
   onExit: () => goHome(),
   onUnlock(address) {
@@ -219,10 +220,34 @@ function restoreEntry(message) {
   pass.focus();
 }
 function startWorker() {
-  workerURL = URL.createObjectURL(
+  workerURL ??= URL.createObjectURL(
     new Blob([$('key-worker').textContent], { type: 'text/javascript' }),
   );
   return new Worker(workerURL);
+}
+// Re-derive in a disposable worker so a typo cannot replace the unlocked signing keys.
+async function verifyRecovery(passphrase, email, signal) {
+  signal.throwIfAborted();
+  const check = startWorker();
+  let cancel;
+  try {
+    return await new Promise((resolve, reject) => {
+      cancel = () => reject(signal.reason);
+      signal.addEventListener('abort', cancel, { once: true });
+      check.onmessage = ({ data }) => {
+        if (data.type === 'derived') {
+          resolve({ slhKeyHash: data.slhKeyHash, mlKeyHash: data.mlKeyHash });
+        } else if (data.type === 'error') {
+          reject(new Error(data.message));
+        }
+      };
+      check.onerror = () => reject(new Error('Recovery check stopped. Re-enter your inputs to try again.'));
+      check.postMessage({ type: 'derive', passphrase, email });
+    });
+  } finally {
+    signal.removeEventListener('abort', cancel);
+    check.terminate();
+  }
 }
 form.addEventListener('submit', (e) => {
   e.preventDefault();
@@ -271,18 +296,18 @@ form.addEventListener('submit', (e) => {
   }
 });
 window.addEventListener('pagehide', () => home());
-const guide = $('guide');
-$('guide-close').addEventListener('click', () => guide.close());
-guide.addEventListener('click', (e) => {
-  if (e.target === guide) {
-    const r = guide.getBoundingClientRect();
+for (const dialog of document.querySelectorAll('.info-dialog')) {
+  dialog.querySelector('[data-dismiss]').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (e) => {
+    if (e.target !== dialog) return;
+    const r = dialog.getBoundingClientRect();
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
-      guide.close();
-  }
-});
+      dialog.close();
+  });
+}
 document.addEventListener('click', (e) => {
   const action = e.target.closest('[data-action]')?.dataset.action;
-  if (action === 'guide') guide.showModal();
+  if (action === 'guide' || action === 'terms') $(action).showModal();
   if (action === 'download') {
     // Rebuild only from immutable distribution assets. Never serialize a live form or signing state.
     const template = new TextDecoder().decode(

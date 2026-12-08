@@ -810,6 +810,55 @@
   color: var(--ink);
   border-radius: 12px;
 }
+.portfolio-dialog[data-dialog='recovery'] {
+  width: min(500px, calc(100vw - 28px));
+}
+.pf-confirm-address {
+  display: block;
+  margin-top: 8px;
+  color: var(--pine);
+  font: 13px/1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+.pf-field small {
+  margin-left: 4px;
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 400;
+}
+.portfolio-dialog #recovery-salt-hint {
+  margin-top: -8px;
+  font-size: 13px;
+}
+.pf-recovery-roles {
+  margin: 18px 0 14px;
+  padding: 12px 14px;
+  background: var(--pf-tint);
+  border-radius: 6px;
+}
+.pf-recovery-roles strong {
+  color: var(--ink);
+}
+.pf-recovery-roles p:first-child {
+  margin-top: 0;
+}
+.pf-loss-ack {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font: 14px/1.5 var(--sans);
+  cursor: pointer;
+}
+.pf-loss-ack input {
+  flex: 0 0 auto;
+  width: 17px;
+  height: 17px;
+  margin: 2px 0 0;
+  accent-color: var(--pine);
+}
+.portfolio-dialog .pf-confirm-working {
+  margin-top: 18px;
+}
 .portfolio-dialog::backdrop {
   background: #15281eb0;
   backdrop-filter: blur(3px);

@@ -285,7 +285,7 @@ textarea::placeholder {
 .entry-input input {
   padding-right: 41px;
 }
-.email-wrap input[type='email'] {
+.email-wrap #email {
   padding-right: 110px;
 }
 .field-action {
@@ -516,14 +516,22 @@ textarea::placeholder {
   color: #9a391f;
 }
 .footer {
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 16px;
   border-top: 1px solid var(--line);
   padding-block: 19px 24px;
   color: var(--quiet);
 }
-.release-version {
+.footer-link {
   margin-left: auto;
+  min-height: 32px;
+  font-size: 12px;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+}
+.release-version {
   font: 12px/1.4 var(--mono);
   font-variant-numeric: tabular-nums;
 }
@@ -726,7 +734,13 @@ dialog p {
   .frame {
     width: calc(100% - 28px);
   }
-
+  .footer {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px 16px;
+  }
+  .footer .build-state { grid-column: 1 / -1; }
+  .footer-link { margin-left: 0; justify-self: start; }
 }
 @media (prefers-reduced-motion: no-preference) {
   button,
@@ -799,13 +813,13 @@ dialog p {
 input[aria-invalid='true'] {
   border-color: #963c24;
 }
-#guide {
+.info-dialog {
   width: min(550px, calc(100vw - 32px));
   max-height: min(82svh, 750px);
   padding: 0;
   overscroll-behavior: contain;
 }
-#guide .dialog-head {
+.info-dialog .dialog-head {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -834,6 +848,12 @@ input[aria-invalid='true'] {
 .guide-content p + p {
   margin-top: 7px;
 }
+.guide-content a {
+  color: var(--pine);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.guide-content section:last-child { border-bottom: 0; }
 .guide-content details {
   border: none;
 }
@@ -869,7 +889,7 @@ input[aria-invalid='true'] {
   .resources .resource-link { width: 34px; min-height: 44px; justify-content: center; }
   .resources .resource-link span { display: none; }
   .download-suffix { display: none; }
-  #guide .dialog-head {
+  .info-dialog .dialog-head {
     padding-inline: 20px;
   }
   .guide-content {

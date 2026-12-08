@@ -141,7 +141,7 @@ const sameKeys = (keys, other) =>
   !!keys && !!other && keys.slhKeyHash === other.slhKeyHash && keys.mlKeyHash === other.mlKeyHash;
 const blankAsset = () => ({ kind: 1, contract: '', id: '' });
 
-export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnlock, onWatchEntry }) {
+export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notify, onExit, onUnlock, onWatchEntry }) {
   const saved = readWatch();
   let session = null,
     version = 0,
@@ -174,6 +174,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
   function close() {
     clearTimeout(session?.copyTimer);
     session?.lookup?.abort();
+    session?.recoveryAction?.abort();
     session?.walletAction?.abort();
     ++version;
     session = null;
@@ -230,14 +231,15 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
       modal.showModal();
       modal.addEventListener('cancel', (event) => {
         event.preventDefault();
-        if (!s.pending) closeDialog(s);
+        if (!s.pending || s.dialog === 'recovery') closeDialog(s);
       });
     }
     root.removeAttribute('aria-busy');
     if (s.pending) {
-      if (!s.transferStep) root.setAttribute('aria-busy', 'true');
+      const checkingRecovery = s.dialog === 'recovery';
+      if (!s.transferStep && !checkingRecovery) root.setAttribute('aria-busy', 'true');
       for (const el of root.querySelectorAll('button, input, select')) {
-        el.disabled = el.dataset.action !== 'exit';
+        el.disabled = el.dataset.action !== 'exit' && !(checkingRecovery && el.dataset.action === 'close-dialog');
       }
     }
     const restore = focus
@@ -259,10 +261,16 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
     if (!s.dialog && !s.draft && !s.request && !s.signed && !s.pending) draw();
   }
   function closeDialog(s) {
-    const opener = s.dialog;
+    const opener = s.dialog === 'recovery' ? 'create' : 'open-' + s.dialog;
+    if (s.recoveryAction) {
+      ++version;
+      s.recoveryAction.abort();
+      s.recoveryAction = null;
+      s.pending = '';
+    }
     s.dialog = null;
     s.dialogError = '';
-    draw(`[data-action="open-${opener}"]`);
+    draw(`[data-action="${opener}"]`);
   }
   async function task(label, fn, focus = '', transferStep = '') {
     const s = session;
@@ -556,18 +564,16 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
     s.message = 'Transfer confirmed on Ethereum.';
     await check();
   }
-  async function transact(s, current, create) {
+  async function transact(s, current, create, confirmedKeys) {
     if (transacting) throw new Error('A wallet transaction is already in progress.');
-    const keys = create ? getKeys() : null;
     if (create) {
-      if (
-        !keys ||
-        s.mode !== 'owner' ||
-        s.mismatch ||
-        !s.absent ||
-        predictVault(keys) !== s.address
-      )
+      if (s.mode !== 'owner' || s.mismatch || !s.absent || s.dialog !== 'recovery')
         throw new Error('Check your vault before creating it.');
+      if (!confirmedKeys || predictVault(confirmedKeys) !== s.address || !sameKeys(confirmedKeys, getKeys()))
+        throw new Error('These inputs recover a different vault address. Check spelling, spaces and the email salt, or start over with new inputs.');
+      s.dialog = null;
+      s.pending = 'Choose a wallet to pay for creation.';
+      draw();
     } else {
       validSigned(s, s.signed);
     }
@@ -614,7 +620,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
         const result = await createVault(
           publicClient(),
           provider,
-          keys,
+          confirmedKeys,
           OFFICIAL_DEPLOYMENT,
           wallet,
         );
@@ -650,6 +656,7 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
       else onExit();
       return;
     }
+    if (name === 'close-dialog' && s.dialog === 'recovery') return closeDialog(s);
     if (s.pending) return;
     s.message = s.error = s.dialogError = '';
     if (name === 'open-asset' || name === 'open-watch') {
@@ -684,11 +691,13 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
       case 'refresh':
         return check();
       case 'create':
-        return task(
-          'Choose a wallet to pay for creation.',
-          (s, current) => transact(s, current, true),
-          '[data-action="create"]',
-        );
+        if (s.mode !== 'owner' || !s.absent || s.mismatch) return;
+        s.dialog = 'recovery';
+        draw('[name="recovery-passphrase"]');
+        break;
+      case 'start-over':
+        if (s.dialog === 'recovery') onUnlock('');
+        break;
       case 'send': {
         const asset = s.rows?.[Number(el.dataset.row)];
         if (
@@ -780,6 +789,28 @@ export function initWorkspace({ root, getKeys, signDigest, notify, onExit, onUnl
     if (!s || s.pending) return;
     try {
       switch (form.dataset.form) {
+        case 'recovery': {
+          if (s.dialog !== 'recovery' || !form.reportValidity() || !form.elements['loss-ack'].checked) return;
+          return task(
+            'Checking your vault address…',
+            async (s, current) => {
+              const action = new AbortController();
+              s.recoveryAction = action;
+              let confirmedKeys;
+              try {
+                const result = verifyRecovery(
+                  form.elements['recovery-passphrase'].value, form.elements['recovery-email'].value, action.signal,
+                );
+                form.reset();
+                confirmedKeys = await result;
+              } finally {
+                if (s.recoveryAction === action) s.recoveryAction = null;
+              }
+              if (current()) await transact(s, current, true, confirmedKeys);
+            },
+            '[data-action="create"]',
+          );
+        }
         case 'prepare': {
           if (s.mode !== 'owner' || !s.draft || !sameKeys(s.verified, getKeys()))
             throw new Error('Check this vault before preparing a transfer.');

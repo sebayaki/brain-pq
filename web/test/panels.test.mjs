@@ -48,6 +48,25 @@ test('offers creation only for new vaults and allows mismatched unlock inputs to
   assert.doesNotMatch(mismatch, /data-action="create"|Predicted vault address|Holdings/);
 });
 
+test('asks for fresh recovery inputs and explicit loss acknowledgement before wallet selection', () => {
+  const creating = { mode: 'owner', address, absent: true, dialog: 'recovery' };
+  const html = panelMarkup(creating);
+  assert.match(html, /data-form="recovery"/);
+  assert.match(html, /name="recovery-passphrase" type="password"[^>]*required/);
+  assert.match(html, /name="recovery-email" type="text" inputmode="email"[^>]*autocorrect="off"/);
+  assert.doesNotMatch(html, /name="recovery-email"[^>]*required|name="(?:recovery-passphrase|recovery-email)"[^>]*value=/);
+  assert.match(html, /type="checkbox" name="loss-ack" required/);
+  assert.doesNotMatch(html, /name="loss-ack"[^>]*checked|class="wallet-picker"/);
+  assert.match(html, /Anyone with these inputs can withdraw/);
+  assert.match(html, /0.01 Sepolia ETH/);
+  const pending = panelMarkup({ ...creating, pending: 'Checking your vault address…' });
+  assert.doesNotMatch(pending, /data-form="recovery"/);
+  assert.match(pending, /data-action="close-dialog"/);
+  const retry = panelMarkup({ ...creating, dialogError: 'These inputs recover a different vault address.' });
+  assert.match(retry, /role="alert"/);
+  assert.match(retry, /data-action="start-over"/);
+});
+
 test('an unlocked vault shows the selected token amount from review through confirmation', () => {
   const token = { ...asset, kind: 1, contract: '0x0000000000000000000000000000000000000033', symbol: 'TEST12' };
   const session = { ...vault, mode: 'owner', rows: [asset, token] };

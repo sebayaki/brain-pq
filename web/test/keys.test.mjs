@@ -1,10 +1,24 @@
 // SPDX-License-Identifier: BUSL-1.1
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { createPublicKey, verify } from 'node:crypto';
 import { deriveKeys, normalizedInputs } from '../src/keys.mjs';
 
 const fromHex = (value) => Buffer.from(value.slice(2), 'hex');
+
+test('the entry form preserves Unicode email salts and disables keyboard autocorrection', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const salt = html.match(/<input id="email"[^>]*>/)[0];
+  const pass = html.match(/<input id="passphrase"[^>]*>/)[0];
+  assert.match(salt, /type="text"/);
+  assert.match(salt, /inputmode="email"/);
+  for (const field of [salt, pass]) {
+    assert.match(field, /autocorrect="off"/);
+    assert.match(field, /autocapitalize="none"/);
+    assert.match(field, /spellcheck="false"/);
+  }
+});
 
 test('preserves passphrase whitespace and email case, trims salt, and normalizes Unicode', () => {
   assert.deepEqual(normalizedInputs('  Cafe\u0301🔐 ', '  Example@ＴＥＳＴ.invalid  '), {

@@ -77,11 +77,11 @@
         <form id="key-form" autocomplete="off">
           <p class="entry-intent" id="owner-intent">Choose a passphrase for a new vault, or enter your original one to open an existing vault.</p>
           <div class="field"><label for="passphrase">Passphrase</label><div class="entry-input">
-            <input id="passphrase" type="password" placeholder="Enter your passphrase" required autocapitalize="none" spellcheck="false" autocomplete="off">
+            <input id="passphrase" type="password" autocorrect="off" placeholder="Enter your passphrase" required autocapitalize="none" spellcheck="false" autocomplete="off">
             <button class="field-action" type="button" id="reveal" aria-label="Show passphrase" aria-pressed="false"><i data-icon="eye"></i></button>
           </div></div>
           <div class="field"><label for="email">Email salt <span>Optional</span></label><div class="email-wrap">
-            <input id="email" aria-describedby="email-hint" type="email" placeholder="you@example.com" spellcheck="false" autocapitalize="none" autocomplete="off">
+            <input id="email" aria-describedby="email-hint" type="text" inputmode="email" autocorrect="off" placeholder="you@example.com" spellcheck="false" autocapitalize="none" autocomplete="off">
             <label class="private" title="Include a distinct private email in the estimate"><input type="checkbox" id="private-email" aria-label="Include a private email in the strength estimate"><span class="switch" aria-hidden="true"></span>Private email</label>
           </div></div>
           <p class="input-note" id="email-hint">If you add an email salt, you’ll need the same one to unlock your vault.</p>
@@ -138,18 +138,42 @@
   </section>
   <section id="workspace-page" hidden></section>
 </main>
-<footer class="frame footer"><span class="build-state"><span class="research-dot"></span>Research preview <span class="foot-divider">/</span> <span data-network></span></span><span class="release-version">v{{VERSION}}</span></footer>
-<dialog id="guide" aria-labelledby="guide-title">
-  <div class="dialog-head"><h2 id="guide-title">Vault guide</h2><button id="guide-close" class="icon-btn" aria-label="Close guide"><i data-icon="close"></i></button></div>
+<footer class="frame footer">
+  <span class="build-state"><span class="research-dot"></span>Research preview <span class="foot-divider">/</span> <span data-network></span></span>
+  <button class="footer-link" type="button" data-action="terms" aria-haspopup="dialog" aria-controls="terms">Terms &amp; Privacy</button>
+  <span class="release-version">v{{VERSION}}</span>
+</footer>
+<dialog id="guide" class="info-dialog" aria-labelledby="guide-title">
+  <div class="dialog-head"><h2 id="guide-title">Vault guide</h2><button data-dismiss class="icon-btn" type="button" aria-label="Close guide"><i data-icon="close"></i></button></div>
   <div class="guide-content">
     <section><h3>Open or create a vault</h3><p>Enter a strong passphrase and, optionally, an email salt. Use the same spelling and capitalization each time. BrainPQ derives both keys on your device. Anyone who guesses your inputs can recover them.</p>
-    <p>Choose <strong>Create or find a vault</strong> to see its address. If the vault hasn’t been created yet, choose <strong>Create vault</strong> and confirm in the Ethereum wallet paying for setup. Wait for confirmation before depositing.</p>
+    <p>Choose <strong>Create or find a vault</strong> to see its address. For a new vault, choose <strong>Create vault</strong> and re-enter your recovery inputs. BrainPQ checks that they produce the same address before you choose the wallet that pays for setup. That wallet gains no withdrawal rights. Wait for confirmation before depositing.</p>
+    <p>Keep a private backup of your passphrase and the email salt you used. Anyone with those inputs can withdraw. If you lose them, BrainPQ cannot reset your vault or recover its funds.</p>
     <p><strong>Offline Client</strong> saves a copy you can use to recover your keys offline. When connected, choose <strong>Check vault</strong> in that copy to look up your vault.</p></section>
     <section><h3>Two signatures for every withdrawal</h3><p>SLH-DSA signs using a hash tree. ML-DSA signs using a lattice. The vault checks both signatures against the same recipient, asset and amount.</p></section>
     <section><h3>Watch a vault</h3><p>Choose <strong>Watch vault</strong> and enter a BrainPQ vault address on <span data-network></span>. The app verifies the vault before looking up its holdings through public network services. Verified vaults are saved on this device. To send an asset, unlock the vault with your original passphrase and email salt, if used.</p></section>
     <section><h3>Send an asset</h3><p>Choose <strong>Send</strong> beside a holding and review the recipient and amount. <strong>Sign transfer</strong> signs on this device. Then choose <strong>Submit with wallet</strong> to send the transfer to the network.</p></section>
     <section><h3>Network and fees</h3><p>This build uses <span data-network></span>. BrainPQ charges no deposit or withdrawal fee. The contracts have not been independently audited.</p></section>
     <details><summary>Licenses and notices</summary><pre class="license-notes">{{NOTICES}}</pre></details>
+  </div>
+</dialog>
+<dialog id="terms" class="info-dialog" aria-labelledby="terms-title">
+  <div class="dialog-head"><h2 id="terms-title">Terms &amp; Privacy</h2><button class="icon-btn" type="button" data-dismiss aria-label="Close terms and privacy"><i data-icon="close"></i></button></div>
+  <div class="guide-content">
+    <section><h3>Using BrainPQ</h3>
+      <p>BrainPQ is an unaudited research tool on <span data-network></span>. Use test assets only. The client and contracts are published under the Business Source License 1.1. Review them before use and check each transaction you approve. <a href="https://github.com/sebayaki/brain-pq" target="_blank" rel="noreferrer">Review the source on GitHub</a>.</p>
+      <p>You use BrainPQ at your own risk. To the extent permitted by law, the software is provided as is, without warranties, and its authors, contributors and operators disclaim liability for losses from its use. This includes funds lost through software bugs, incorrect inputs or failed recovery. Your mandatory legal rights still apply.</p>
+    </section>
+    <section><h3>On your device</h3>
+      <p>BrainPQ derives and uses your signing keys locally. The app does not send your passphrase, email salt or secret keys to a server. BrainPQ has no user accounts or analytics. Your browser stores a watchlist of public vault addresses, token references and scan progress. Clearing site data removes those saved records.</p>
+    </section>
+    <section><h3>When you connect</h3>
+      <p>GitHub Pages serves this static site. GitHub logs visitors’ IP addresses for security. <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection" target="_blank" rel="noreferrer">GitHub Pages data collection</a>.</p>
+      <p>Public Ethereum RPC providers receive the addresses and calls you look up. Blockscout receives the vault address when searching for assets. These services can see your IP address. The wallet you choose receives transaction requests. Submitted transactions and their details are public on Ethereum.</p>
+    </section>
+    <section><h3>Using the offline client</h3>
+      <p>Save <strong>Offline Client</strong> once and open the HTML file locally. You can recover your keys and calculate your vault address with the network disconnected, without visiting this domain again. Checking balances, creating a vault and submitting transfers require a network connection.</p>
+    </section>
   </div>
 </dialog>
 <div id="toast" role="status" hidden></div>
