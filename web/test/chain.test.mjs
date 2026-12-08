@@ -11,6 +11,7 @@ import {
   createPublicClient,
   custom,
   hexToBytes,
+  encodeAbiParameters,
   encodeEventTopics,
   decodeAbiParameters,
   getAddress,
@@ -21,12 +22,14 @@ import {
 import { NETWORK, CHAIN_HEX } from '../src/network.mjs';
 import {
   NotBrainPQVaultError,
+  confirmsWithdrawal,
   createVault,
   inspectVault,
   makeSignedWithdrawal,
   normalizeWithdrawal,
   verifySignedWithdrawal,
   predictVault,
+  publicClient,
   submitWithdrawal,
   withdrawalDigest,
 } from '../src/chain.mjs';
@@ -304,6 +307,45 @@ test('creation sends zero ETH and requires the expected factory event on a succe
   assert.deepEqual(submitted, [keys.slhKeyHash, keys.mlKeyHash, proofs.mlKey]);
   client.waitForTransactionReceipt = async () => ({ status: 'success', logs: [] });
   await assert.rejects(createVault(client, provider, keys, d), /expected vault/);
+});
+
+test('a transfer is confirmed only by the vault event for the signed withdrawal', () => {
+  const signed = { vault, withdrawal: normalizeWithdrawal(withdrawal) };
+  const event = parseAbiItem(
+    'event Withdrawn(uint256 indexed nonce,uint8 kind,address indexed token,address indexed recipient,uint256 amount,uint256 tokenId)',
+  );
+  const log = (address, changed = {}) => {
+    const w = { ...withdrawal, ...changed };
+    return {
+      address,
+      topics: encodeEventTopics({
+        abi: [event],
+        eventName: 'Withdrawn',
+        args: { nonce: BigInt(w.nonce), token: w.token, recipient: w.recipient },
+      }),
+      data: encodeAbiParameters(
+        [{ type: 'uint8' }, { type: 'uint256' }, { type: 'uint256' }],
+        [w.kind, BigInt(w.amount), BigInt(w.tokenId)],
+      ),
+    };
+  };
+  const confirmed = (logs, status = 'success') => confirmsWithdrawal({ status, logs }, signed);
+  // A wallet that wraps the call adds its own logs around the vault event.
+  assert.equal(confirmed([log(addr(9)), log(vault)]), true);
+  assert.equal(confirmed([log(vault)], 'reverted'), false);
+  for (const logs of [
+    [],
+    [log(addr(9))],
+    [log(vault, { nonce: '1' })],
+    [log(vault, { amount: '124' })],
+    [log(vault, { recipient: addr(9) })],
+  ]) {
+    assert.equal(confirmed(logs), false);
+  }
+});
+
+test('reads untrusted contracts without following offchain lookups', () => {
+  assert.equal(publicClient().ccipRead, false);
 });
 
 test('pins the chosen gas account and stops before broadcast when a vault is closed', async () => {

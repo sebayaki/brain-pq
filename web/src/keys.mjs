@@ -19,6 +19,13 @@ export function normalizedInputs(passphrase, email = '') {
     if (typeof value !== 'string' || /[\uD800-\uDFFF]/u.test(value)) {
       throw new TypeError('Use valid Unicode text for the passphrase and email salt.');
     }
+    // NFKC is stable only for characters this browser knows. One assigned later could gain a
+    // mapping, and the same input would then recover different keys in a newer browser.
+    if (/\p{Cn}/u.test(value)) {
+      throw new TypeError(
+        'The passphrase or email salt has a character this browser does not recognize. Remove it or update the browser.',
+      );
+    }
   }
   if (!passphrase.length) throw new Error('Enter a passphrase.');
   return { passphrase: passphrase.normalize('NFKC'), email: email.normalize('NFKC').trim() };

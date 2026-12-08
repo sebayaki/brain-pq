@@ -30,6 +30,9 @@ test('preserves passphrase whitespace and email case, trims salt, and normalizes
   assert.throws(() => normalizedInputs('', ''), /passphrase/);
   assert.throws(() => normalizedInputs('abc\uD800', ''), /Unicode/);
   assert.throws(() => normalizedInputs('abc', '\uDC00'), /Unicode/);
+  // Noncharacters stay unassigned in every Unicode version.
+  assert.throws(() => normalizedInputs('abc￿', ''), /does not recognize/);
+  assert.throws(() => normalizedInputs('abc', 'salt\u{10FFFF}'), /does not recognize/);
 });
 
 test('public recovery vector signs raw digest bytes in both pure FIPS schemes', async () => {

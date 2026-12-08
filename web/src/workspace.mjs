@@ -5,6 +5,7 @@ import {
   NotBrainPQVaultError,
   OFFICIAL_DEPLOYMENT,
   checkedAddress,
+  confirmsWithdrawal,
   createVault,
   inspectVault,
   makeSignedWithdrawal,
@@ -571,8 +572,10 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
       s.receipt = 'reverted';
       throw new Error('Your wallet replaced the transaction. Check its details before preparing another transfer.');
     }
-    s.receipt = receipt.status;
+    s.receipt = confirmsWithdrawal(receipt, s.signed) ? 'success' : 'reverted';
     if (receipt.status !== 'success') throw new Error('The transfer reverted on Ethereum.');
+    if (s.receipt !== 'success')
+      throw new Error('The confirmed transaction did not make this transfer. Check it in your wallet before preparing another.');
     s.message = 'Transfer confirmed on Ethereum.';
     await check();
   }
