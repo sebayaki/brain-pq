@@ -5,7 +5,7 @@ import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mainnet } from 'viem/chains';
-import { BLOCKSCOUT_URL, RPC_URLS } from './src/network.mjs';
+import { NETWORKS } from './src/network.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const web = join(root, 'web');
@@ -67,9 +67,13 @@ const escapeScript = (code) => code.replace(/<\/script/gi, '<\\/script');
 const styles = [baseStyles, flowStyles, portfolioStyles, walletStyles].join('\n');
 const app = escapeScript(client.code);
 // The page runs only this script and stylesheet, starts workers only from blobs it builds itself,
-// and contacts only the endpoints the client names. A meta element cannot carry frame-ancestors.
+// and contacts only the endpoints the client names: each network's RPC providers and token index,
+// and viem's default mainnet RPC, which confirms a tip. A meta element cannot carry frame-ancestors.
 const only = (text) => `'sha256-${createHash('sha256').update(text).digest('base64')}'`;
-const endpoints = [...RPC_URLS, BLOCKSCOUT_URL, mainnet.rpcUrls.default.http[0]];
+const endpoints = [
+  ...NETWORKS.flatMap((network) => [...network.rpcUrls.default.http, network.blockscout]),
+  mainnet.rpcUrls.default.http[0],
+].filter(Boolean);
 const policy = [
   "default-src 'none'",
   'script-src ' + only(app),

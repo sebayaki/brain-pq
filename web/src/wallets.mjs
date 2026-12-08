@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { getAddress, zeroAddress } from 'viem';
-import { NETWORK, RPC_URLS } from './network.mjs';
+import { DEFAULT_NETWORK } from './network.mjs';
 
 const brands = [
   ['Rabby', 'isRabby'],
@@ -164,8 +164,8 @@ export async function connectWallet(provider) {
   return getAddress(accounts[0]);
 }
 
-// Call only after the user has chosen to submit a transaction on the requested network.
-export async function ensureWalletNetwork(provider, signal, network = NETWORK) {
+// Use after an explicit network selection or when the user chooses to submit.
+export async function ensureWalletNetwork(provider, signal, network = DEFAULT_NETWORK) {
   const chainId = '0x' + network.id.toString(16);
   signal?.throwIfAborted();
   const onNetwork = async () => (await provider.request({ method: 'eth_chainId' })) === chainId;
@@ -190,7 +190,7 @@ export async function ensureWalletNetwork(provider, signal, network = NETWORK) {
             chainId,
             chainName: network.name,
             nativeCurrency: network.nativeCurrency,
-            rpcUrls: network.id === NETWORK.id ? RPC_URLS : network.rpcUrls.default.http,
+            rpcUrls: network.rpcUrls.default.http,
             blockExplorerUrls: [network.blockExplorers.default.url],
           },
         ],

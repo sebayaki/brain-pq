@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { mainnet } from 'viem/chains';
 import { indexedHoldings } from '../src/assets.mjs';
 import { publicClient } from '../src/chain.mjs';
+import { NETWORKS } from '../src/network.mjs';
 
 const web = new URL('../', import.meta.url);
 execFileSync(process.execPath, [fileURLToPath(new URL('build.mjs', web))]);
@@ -53,7 +54,11 @@ test('the page may contact exactly the endpoints the client uses', async (t) => 
     contacted.add(new URL(input.url ?? input).origin);
     throw new Error('offline');
   });
-  await assert.rejects(publicClient().getBlockNumber());
-  await assert.rejects(indexedHoldings('0x' + '11'.repeat(20), AbortSignal.timeout(5000)).next());
+  for (const network of NETWORKS) {
+    await assert.rejects(publicClient(network).getBlockNumber());
+    if (network.blockscout) {
+      await assert.rejects(indexedHoldings('0x' + '11'.repeat(20), AbortSignal.timeout(5000), network).next());
+    }
+  }
   assert.deepEqual(directives.get('connect-src').toSorted(), [...contacted].toSorted());
 });

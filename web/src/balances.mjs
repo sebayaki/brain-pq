@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { NETWORK, networkName } from './network.mjs';
+import { DEFAULT_NETWORK, networkFor, networkName } from './network.mjs';
 
 const ether = { symbol: 'ETH', decimals: 18, contract: null };
 
@@ -15,10 +15,19 @@ const SEPOLIA_ASSETS = [
   ether,
   { symbol: 'USDC', decimals: 6, contract: '0x1c7d4b196cb0c7b01d743fbc6116a902379c7238' },
 ];
-export function assetsForNetwork(chainId = NETWORK.id) {
+export function assetsForNetwork(chainId = DEFAULT_NETWORK.id) {
   if (chainId === 11155111) return SEPOLIA_ASSETS;
   if (chainId === 1) return MAINNET_ASSETS;
-  throw new Error('Unsupported asset network.');
+  const { symbol, decimals } = networkFor(chainId).nativeCurrency;
+  // Circle's native USDC contracts. Arc already exposes USDC as its gas currency.
+  const usdc = {
+    8453: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',
+    42161: '0xaf88d065e77c8cc2239327c5edb3a432268e5831',
+    10: '0x0b2c639c533813f4aa9d7837caf62653d097ff85',
+    137: '0x3c499c542cef5e3811e1192ce70d8cc03d5c3359',
+    43114: '0xb97ef9ef8734c71904d8002f8b6bc66dd9c48a6e',
+  }[chainId];
+  return [{ symbol, decimals, contract: null }, ...(usdc ? [{ symbol: 'USDC', decimals: 6, contract: usdc }] : [])];
 }
 
 const quantity = /^0x(?:0|[1-9a-f][0-9a-f]{0,63})$/i;
@@ -36,7 +45,7 @@ async function requireNetwork(provider, chainId) {
  * balance: bigint | null, error: string | null }> }. Balances are in base units.
  * A failed asset has a null balance. Address, chain, and block errors reject the read.
  */
-export async function readBalances(provider, address, chainId = NETWORK.id) {
+export async function readBalances(provider, address, chainId = DEFAULT_NETWORK.id) {
   if (typeof address !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(address)) {
     throw new TypeError('Expected a 20-byte Ethereum address.');
   }

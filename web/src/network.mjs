@@ -1,19 +1,38 @@
 // SPDX-License-Identifier: MIT
-import { sepolia } from 'viem/chains';
+import { arbitrum, arc, avalanche, base, bsc, mainnet, optimism, polygon, robinhood, sepolia } from 'viem/chains';
 
-// Each build targets one network regardless of the connected wallet.
-export const NETWORK = sepolia;
-export const CHAIN_HEX = '0x' + NETWORK.id.toString(16);
-// The build's content security policy lets the page contact only these origins and viem's
-// default mainnet RPC, which confirms a tip.
-export const RPC_URLS = [
-  'https://ethereum-sepolia-rpc.publicnode.com',
-  'https://sepolia.gateway.tenderly.co',
+function entry(key, chain, name, rpc, blockscout = '') {
+  const urls = [...new Set([rpc, ...chain.rpcUrls.default.http].filter(Boolean))];
+  return { ...chain, key, name, blockscout, rpcUrls: { ...chain.rpcUrls, default: { ...chain.rpcUrls.default, http: urls } } };
+}
+
+export const NETWORKS = [
+  entry('ethereum', mainnet, 'Ethereum', 'https://ethereum-rpc.publicnode.com', 'https://eth.blockscout.com'),
+  entry('base', base, 'Base', 'https://base-rpc.publicnode.com', 'https://base.blockscout.com'),
+  entry('arbitrum', arbitrum, 'Arbitrum One', 'https://arbitrum-one-rpc.publicnode.com', 'https://arbitrum.blockscout.com'),
+  entry('optimism', optimism, 'OP Mainnet', 'https://optimism-rpc.publicnode.com', 'https://optimism.blockscout.com'),
+  entry('bnb', bsc, 'BNB Chain', 'https://bsc-dataseed.bnbchain.org'),
+  entry('robinhood', robinhood, 'Robinhood Chain', 'https://robinhood.drpc.org', 'https://robinhoodchain.blockscout.com'),
+  entry('polygon', polygon, 'Polygon', 'https://polygon-bor-rpc.publicnode.com', 'https://polygon.blockscout.com'),
+  entry('avalanche', avalanche, 'Avalanche', 'https://avalanche-c-chain-rpc.publicnode.com'),
+  entry('arc', arc, 'Arc', undefined, 'https://explorer.arc.io'),
+  entry('sepolia', sepolia, 'Sepolia', 'https://ethereum-sepolia-rpc.publicnode.com', 'https://eth-sepolia.blockscout.com'),
 ];
-export const BLOCKSCOUT_URL = 'https://eth-sepolia.blockscout.com';
 
+export function networkFor(value) {
+  const network = NETWORKS.find(n => n.id === value || n.key === value);
+  if (!network) throw new Error('Unsupported network.');
+  return network;
+}
+export const DEFAULT_NETWORK = networkFor('sepolia');
 export function networkName(chainId) {
-  if (chainId === NETWORK.id) return NETWORK.name;
-  if (chainId === 1) return 'Ethereum mainnet';
-  throw new Error('Unsupported network.');
+  return chainId === 1 ? 'Ethereum mainnet' : networkFor(chainId).name;
+}
+
+export function transactionGas(estimate, chainId) {
+  const padded = (estimate * 110n + 99n) / 100n;
+  if (chainId !== 1) return padded;
+  const cap = 16_777_216n;
+  if (estimate > cap) throw new Error('This transaction exceeds the Ethereum gas limit.');
+  return padded > cap ? cap : padded;
 }

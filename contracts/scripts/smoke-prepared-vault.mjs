@@ -5,11 +5,11 @@ import { readFile } from 'node:fs/promises';
 import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
 import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
 import {
-  bytesToHex, createPublicClient, createWalletClient, getAddress,
+  bytesToHex, createPublicClient, createWalletClient, encodeDeployData, getAddress,
   hexToBytes, http, keccak256, zeroAddress,
 } from 'viem';
-import { sepolia } from 'viem/chains';
-import { verifySepoliaDeployment } from './verify-sepolia.mjs';
+import { networkFor, transactionGas } from '../../web/src/network.mjs';
+import { verifyDeployment } from './verify-deployment.mjs';
 import {
   createVault, makeSignedWithdrawal, submitWithdrawal, withdrawalDigest,
 } from '../../web/src/chain.mjs';
@@ -17,11 +17,12 @@ import { mlKeyCommitment } from '../../web/src/prepared-ml-key.mjs';
 
 const port = Number(process.argv[2] ?? 8545);
 assert.ok(Number.isInteger(port) && port > 0 && port <= 65535, 'Supply a loopback port');
-const settings = { chain: sepolia, transport: http('http://127.0.0.1:' + port) };
+const chain = networkFor(process.argv[3] ?? 'sepolia');
+const settings = { chain, transport: http('http://127.0.0.1:' + port) };
 const client = createPublicClient(settings);
 const wallet = createWalletClient(settings);
 assert.match(await client.request({ method: 'web3_clientVersion' }), /anvil/i);
-assert.equal(await client.getChainId(), sepolia.id);
+assert.equal(await client.getChainId(), chain.id);
 const [account, recipient] = await wallet.getAddresses();
 const provider = {
   request: (args) => wallet.request(args.method === 'eth_requestAccounts' ? { method: 'eth_accounts' } : args),
@@ -30,7 +31,9 @@ const provider = {
 async function deploy(name, args = []) {
   const path = new URL(`../out/${name}.sol/${name}.json`, import.meta.url);
   const { abi, bytecode } = JSON.parse(await readFile(path, 'utf8'));
-  const hash = await wallet.deployContract({ account, abi, bytecode: bytecode.object, args, gas: 65_000_000n });
+  const data = encodeDeployData({ abi, bytecode: bytecode.object, args });
+  const gas = transactionGas(await client.estimateGas({ account, data }), chain.id);
+  const hash = await wallet.sendTransaction({ account, data, gas });
   const receipt = await client.waitForTransactionReceipt({ hash });
   assert.equal(receipt.status, 'success');
   return { hash, address: getAddress(receipt.contractAddress) };
@@ -41,7 +44,7 @@ const slhVerifier = await deploy('SLHDSA128s');
 const helper = await deploy('KeccakHelper', ['0x' + (await readFile(helperPath, 'utf8')).trim()]);
 const mlVerifier = await deploy('MLDSA44', [helper.address]);
 const factory = await deploy('BrainPQFactory', [slhVerifier.address, mlVerifier.address]);
-const manifest = await verifySepoliaDeployment(client, [slhVerifier.hash, helper.hash, mlVerifier.hash, factory.hash]);
+const manifest = await verifyDeployment(client, [slhVerifier.hash, helper.hash, mlVerifier.hash, factory.hash], chain.id);
 assert.equal(manifest.keccakHelper, helper.address);
 
 const slh = slh_dsa_sha2_128s.keygen(new Uint8Array(48).fill(8));
@@ -59,13 +62,13 @@ await client.waitForTransactionReceipt({ hash: deposit });
 const deadline = String((await client.getBlock()).timestamp + 3600n);
 for (const nonce of [0, 1]) {
   const withdrawal = { kind: 0, token: zeroAddress, recipient, amount: '1', tokenId: '0', nonce: String(nonce), deadline };
-  const digest = hexToBytes(withdrawalDigest(vault.address, withdrawal));
+  const digest = hexToBytes(withdrawalDigest(vault.address, withdrawal, chain.id));
   const proofs = {
     slhKey, mlKey,
     slhSignature: bytesToHex(slh_dsa_sha2_128s.sign(digest, slh.secretKey)),
     mlSignature: bytesToHex(ml_dsa44.sign(digest, ml.secretKey)),
   };
-  const signed = makeSignedWithdrawal(vault.address, withdrawal, proofs);
+  const signed = makeSignedWithdrawal(vault.address, withdrawal, proofs, chain.id);
   const hash = await submitWithdrawal(client, provider, signed, manifest);
   const receipt = await client.waitForTransactionReceipt({ hash });
   assert.equal(receipt.status, 'success');

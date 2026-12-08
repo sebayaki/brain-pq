@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { encodeAbiParameters, padHex, toEventSelector, toHex, zeroAddress } from 'viem';
-import { NETWORK } from '../src/network.mjs';
+import { DEFAULT_NETWORK as NETWORK } from '../src/network.mjs';
 import {
   indexedHoldings,
   manualAsset,
@@ -21,7 +21,10 @@ const batch = toEventSelector('TransferBatch(address,address,address,uint256[],u
 
 test('normalizes manual assets and rechecks ownership and metadata from the token contract', async () => {
   assert.throws(() => manualAsset(1, token, '42'), /zero/);
-  assert.throws(() => manualAsset(1, nativeEmitter), /ETH is already included/);
+  assert.throws(() => manualAsset(1, nativeEmitter), /native currency is already included/);
+  const arcUsdc = '0x3600000000000000000000000000000000000000';
+  assert.throws(() => manualAsset(1, arcUsdc, '0', 5042), /native currency is already included/);
+  assert.equal(manualAsset(1, arcUsdc, '0', 1).contract, arcUsdc);
   assert.throws(() => manualAsset(3, token, -1), /ID/);
   assert.throws(() => manualAsset(3, token, 2n ** 256n), /ID/);
   const c = {

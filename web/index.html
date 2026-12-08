@@ -6,8 +6,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="only light">
   <meta name="theme-color" content="#f7f6f0">
-  <title>BrainPQ | Post-quantum Ethereum vault with passphrase recovery</title>
-  <meta name="description" content="Recover two signing keys on your device with a passphrase and optional email salt. Every withdrawal requires both post-quantum signatures. Try it on Sepolia.">
+  <title>BrainPQ | Post-quantum vaults for Ethereum and EVM networks</title>
+  <meta name="description" content="Recover two signing keys on your device with a passphrase and optional email salt. Every withdrawal requires both post-quantum signatures. Explore your vault across EVM networks.">
   <link rel="canonical" href="https://brainpq.sebayaki.com/">
   <meta name="robots" content="max-image-preview:large">
 
@@ -16,7 +16,7 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:url" content="https://brainpq.sebayaki.com/">
   <meta property="og:title" content="BrainPQ — One vault. Two PQ signatures.">
-  <meta property="og:description" content="Recover your Ethereum vault with a passphrase. Every withdrawal requires both post-quantum signatures. Try the Sepolia research preview.">
+  <meta property="og:description" content="Recover your vault on Ethereum and other EVM networks with a passphrase. Every withdrawal requires both post-quantum signatures.">
   <meta property="og:image" content="https://brainpq.sebayaki.com/social-card.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
@@ -25,7 +25,7 @@
 
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="BrainPQ — One vault. Two PQ signatures.">
-  <meta name="twitter:description" content="Recover your Ethereum vault with a passphrase. Every withdrawal requires both post-quantum signatures. Try the Sepolia research preview.">
+  <meta name="twitter:description" content="Recover your vault on Ethereum and other EVM networks with a passphrase. Every withdrawal requires both post-quantum signatures.">
   <meta name="twitter:image" content="https://brainpq.sebayaki.com/social-card.png">
   <meta name="twitter:image:alt" content="BrainPQ. One vault. Two PQ signatures. Mint and lilac halves of a brain form a keyhole.">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"BrainPQ","url":"https://brainpq.sebayaki.com/"}</script>
@@ -35,7 +35,7 @@
 <body class="brainpq">
 <a class="skip" href="#main">Skip to vault</a>
 <header class="topbar"><div class="frame top-inner">
-  <div class="brand-group"><button class="brand" id="brand-home" aria-label="BrainPQ home"><img src="{{MARK}}" width="43" height="43" alt=""><span>Brain<span class="brand-pq">PQ</span></span></button><span class="site-network"><i data-icon="eth"></i><span data-network></span></span></div>
+  <div class="brand-group"><button class="brand" id="brand-home" aria-label="BrainPQ home"><img src="{{MARK}}" width="43" height="43" alt=""><span>Brain<span class="brand-pq">PQ</span></span></button><span class="site-network"><i id="network-mark"></i><span data-network></span></span></div>
   <nav class="resources" aria-label="Resources">
     <button class="resource-link" type="button" data-action="guide" aria-label="Guide" aria-haspopup="dialog"><i data-icon="book"></i><span>Guide</span></button>
     <a class="resource-link" aria-label="GitHub repository" href="https://github.com/sebayaki/brain-pq" target="_blank" rel="noreferrer"><i data-icon="github"></i><span>GitHub</span></a>
@@ -46,7 +46,7 @@
   <section id="home">
     <div class="intro">
       <h1>One vault.<br><em>Two PQ signatures.</em></h1>
-      <p class="intro-copy">Recover two post-quantum signing keys for your Ethereum vault with a single passphrase.</p>
+      <p class="intro-copy">Recover two post-quantum signing keys for your vault on Ethereum and other EVM networks with a single passphrase.</p>
       <figure class="diagram" id="key-flow" aria-labelledby="flow-summary">
         <figcaption id="flow-summary">How BrainPQ recovers two keys and authorizes withdrawals</figcaption>
         <ol class="derivation-chain" aria-label="Key derivation steps" role="list">
@@ -105,6 +105,12 @@
           </div></div>
           <p class="input-note" id="email-hint">If you add an email salt, you’ll need the same one to unlock your vault.</p>
           <button class="primary continue" type="submit" id="derive"><span id="derive-label">Create or find a vault</span> <i data-icon="arrow"></i></button>
+          <div class="weak-warning" id="weak-warning" role="alert" hidden>
+            <p><strong>This passphrase could be guessed.</strong> Anyone can test guesses offline. Whoever guesses your recovery inputs can withdraw your funds.</p>
+            <p id="weak-new-vault"><strong>Creating a vault?</strong> Add more independently generated words.</p>
+            <p><strong>Opening a vault?</strong> Use your original passphrase and the same email salt, if you used one.</p>
+            <button class="secondary" type="button" id="accept-weak">I understand the risk and continue</button>
+          </div>
           <p class="privacy"><i data-icon="lock"></i><span>Your private keys stay in this tab’s memory until you lock the vault or close the tab.</span></p>
           <section class="resistance" id="resistance" aria-labelledby="resistance-title">
             <header class="resistance-head">
@@ -147,7 +153,7 @@
         </div>
       </div>
       <div id="watch-panel" role="tabpanel" aria-labelledby="watch-tab" hidden>
-        <form id="watch-form"><p class="entry-intent">View a BrainPQ vault’s holdings on <span data-network></span> without a passphrase.</p><div class="field"><label for="watch-address">Vault address</label><input id="watch-address" aria-describedby="entry-error" placeholder="0x…" required autocomplete="off" spellcheck="false" autocapitalize="none"></div>
+        <form id="watch-form"><p class="entry-intent">Find the networks where your vault is deployed and view its holdings.</p><div class="watch-network" id="watch-network"></div><div class="field"><label for="watch-address">Vault address</label><input id="watch-address" aria-describedby="entry-error" placeholder="0x…" required autocomplete="off" spellcheck="false" autocapitalize="none"></div>
         <button class="primary continue" type="submit">Watch vault <i data-icon="arrow"></i></button></form>
         <button id="saved" class="saved-link" type="button" hidden>Open last saved vault <i data-icon="arrow"></i></button>
       </div>
@@ -197,14 +203,14 @@
   <div class="dialog-head"><h2 id="guide-title">Vault guide</h2><button data-dismiss class="icon-btn" type="button" aria-label="Close guide"><i data-icon="close"></i></button></div>
   <div class="guide-content">
     <section><h3>Open or create a vault</h3><p>Enter a strong passphrase and, optionally, an email salt. Use the same spelling and capitalization each time. BrainPQ derives both keys on your device. Anyone who guesses your inputs can recover them.</p>
-    <p>Choose <strong>Create or find a vault</strong> to see its address. For a new vault, choose <strong>Create vault</strong> and re-enter your recovery inputs. BrainPQ checks that they produce the same address before you choose the wallet that pays the network gas. That wallet gains no withdrawal rights. Wait for confirmation before depositing.</p>
+    <p>Choose <strong>Create or find a vault</strong> and select a network. BrainPQ checks the address against that network’s factory. For a new vault, choose <strong>Create vault</strong> and re-enter your recovery inputs. BrainPQ checks that they produce the same address before you choose the wallet that pays the network gas. That wallet gains no withdrawal rights. Wait for confirmation before depositing.</p>
     <p>Keep a private backup of your passphrase and the email salt you used. Anyone with those inputs can withdraw. If you lose them, BrainPQ cannot reset your vault or recover its funds.</p>
     <p><strong>Offline Client</strong> saves a copy you can use to recover your keys offline. When connected, choose <strong>Check vault</strong> in that copy to look up your vault.</p></section>
     <section><h3>Two signatures for every withdrawal</h3>
       <p>SLH-DSA signs using a hash tree. ML-DSA signs using a lattice. The vault checks both signatures against the same recipient, asset and amount.</p>
-      <p>BrainPQ uses unaudited research code from Fireblocks to check ML-DSA signatures on-chain. A bug could block withdrawals even with the correct keys. <strong>Use test assets only on <span data-network></span>.</strong></p>
+      <p>BrainPQ uses unaudited research code from Fireblocks to check ML-DSA signatures on-chain. A bug could block withdrawals even with the correct keys. <strong>Use at your own risk.</strong></p>
     </section>
-    <section><h3>Watch a vault</h3><p>Choose <strong>Watch vault</strong> and enter a BrainPQ vault address on <span data-network></span>. The app verifies the vault before looking up its holdings through public network services. Verified vaults are saved on this device. To send an asset, unlock the vault with your original passphrase and email salt, if used.</p></section>
+    <section><h3>Watch a vault</h3><p>Choose <strong>Watch vault</strong> and enter a BrainPQ vault address. Choose a discovered network to view its holdings. The app verifies the vault before looking up its holdings through public network services. Verified vaults are saved on this device. To send an asset, unlock the vault with your original passphrase and email salt, if used.</p></section>
     <section><h3>Send an asset</h3><p>Choose <strong>Send</strong> beside a holding and review the recipient and amount. <strong>Sign transfer</strong> signs on this device. Then choose <strong>Submit with wallet</strong> to send the transfer to the network.</p></section>
     <details><summary>Licenses and notices</summary><pre class="license-notes">{{NOTICES}}</pre></details>
   </div>
@@ -213,7 +219,7 @@
   <div class="dialog-head"><h2 id="terms-title">Terms &amp; Privacy</h2><button class="icon-btn" type="button" data-dismiss aria-label="Close terms and privacy"><i data-icon="close"></i></button></div>
   <div class="guide-content">
     <section><h3>Research preview</h3>
-      <p>This is an unaudited research preview on <span data-network></span>. Use test assets only. Review the client and contract code and verify the deployment before use. Check the details of every transaction you approve. <a href="https://github.com/sebayaki/brain-pq" target="_blank" rel="noreferrer">Review the source on GitHub</a>.</p>
+      <p>BrainPQ is an unaudited research preview. Use it at your own risk. Review the client and contract code and verify the deployment before use. Check the details of every transaction you approve. <a href="https://github.com/sebayaki/brain-pq" target="_blank" rel="noreferrer">Review the source on GitHub</a>.</p>
       <p>You use BrainPQ at your own risk. To the extent permitted by law, the software is provided as is, without warranties, and its authors, contributors and operators disclaim liability for losses from its use. This includes funds lost through software bugs, incorrect inputs or failed recovery. Your mandatory legal rights still apply.</p>
     </section>
     <section><h3>On your device</h3>
@@ -221,10 +227,10 @@
     </section>
     <section><h3>When you connect</h3>
       <p>GitHub Pages serves this static site. GitHub logs visitors’ IP addresses for security. <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection" target="_blank" rel="noreferrer">GitHub Pages data collection</a>.</p>
-      <p>Public Ethereum RPC providers receive the addresses and calls you look up. Blockscout receives the vault address when searching for assets. These services can see your IP address. The wallet you choose receives transaction requests. Submitted transactions and their details are public on Ethereum.</p>
+      <p>Searching for a vault sends its public address to RPC providers on supported networks. Blockscout receives the vault address when searching for assets. These services can see your IP address. The wallet you choose receives transaction requests. Submitted transactions and their details are public on their respective networks.</p>
     </section>
     <section><h3>Using the offline client</h3>
-      <p>Save <strong>Offline Client</strong> once and open the HTML file locally. You can recover your keys and calculate your vault address with the network disconnected, without visiting this domain again. Checking balances, creating a vault and submitting transfers require a network connection.</p>
+      <p>Save <strong>Offline Client</strong> once and open the HTML file locally. You can recover your keys offline without visiting this domain again. Connect to verify and view your vault address, check balances, create a vault or submit a transfer.</p>
     </section>
   </div>
 </dialog>

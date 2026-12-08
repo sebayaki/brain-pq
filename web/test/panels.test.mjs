@@ -49,7 +49,10 @@ test('checks vault identity before displaying any holdings, including cached hol
     assert.doesNotMatch(html, /ETH balance|Holdings|Public key fingerprints|data-action="(?:open-asset|send|unlock)"/);
   }
   assert.match(checking, /Checking vault/);
-  assert.match(invalid, /no deployed BrainPQ vault at this address on Sepolia/);
+  assert.match(invalid, /No deployed BrainPQ vault was found at this address/);
+  const partial = panelMarkup({ ...watch, watchInvalid: true, scanErrors: true });
+  assert.match(partial, /Vault search incomplete/);
+  assert.match(partial, /data-action="scan"/);
   assert.match(invalid, /data-action="edit-watch"/);
   assert.match(invalid, /data-action="new-vault"/);
   assert.match(failed, /Reconnect and try again/);
@@ -143,7 +146,7 @@ test('an unlocked vault shows the selected token amount from review through conf
     assert.match(html, action);
     if (state.request) assert.match(html, /class="pf-send-amount">1 TEST12<\/p>/);
     if (state.signed && !state.sendHash) {
-      assert.match(html, /Both post-quantum keys[\s\S]*?Any Ethereum wallet[\s\S]*?data-action="broadcast"/);
+      assert.match(html, /Both post-quantum keys[\s\S]*?Any wallet on Sepolia[\s\S]*?data-action="broadcast"/);
     } else {
       assert.doesNotMatch(html, /class="pf-signed-note"/);
     }
