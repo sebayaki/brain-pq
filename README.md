@@ -104,4 +104,6 @@ The Fireblocks ML-DSA kernels, helper runtime and adapted verifier use the upstr
 
 ## Support BrainPQ
 
-If BrainPQ has been useful to you, you can donate ETH on Ethereum mainnet to **sebayaki.eth**. [Verify the recipient on ENS](https://app.ens.domains/sebayaki.eth)
+Donate to **sebayaki.eth**.
+
+`0x980Cd99311f3b3264f5dfdCE33D204A8d6d492E4`

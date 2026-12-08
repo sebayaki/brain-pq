@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { initDonation } from './donation.mjs';
 import { initWorkspace } from './workspace.mjs';
 import { NETWORK } from './network.mjs';
 import { checkedAddress } from './chain.mjs';
@@ -304,15 +305,7 @@ for (const dialog of document.querySelectorAll('.info-dialog')) {
       dialog.close();
   });
 }
-$('donate').addEventListener('close', () => { $('donation-status').textContent = ''; });
-$('copy-recipient').addEventListener('click', async () => {
-  try {
-    await navigator.clipboard.writeText($('donation-recipient').textContent);
-    $('donation-status').textContent = 'Recipient copied.';
-  } catch {
-    $('donation-status').textContent = 'Select and copy the name above.';
-  }
-});
+initDonation($('donate'));
 document.addEventListener('click', (e) => {
   const action = e.target.closest('[data-action]')?.dataset.action;
   if (action === 'guide' || action === 'terms' || action === 'donate') $(action).showModal();

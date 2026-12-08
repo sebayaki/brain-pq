@@ -21,7 +21,7 @@ function fungibleAsset(kind, token, chainId, selected) {
   if (selected?.contract?.toLowerCase() === contract && (selected.kind ?? 1) === 1) return selected;
 }
 
-function baseUnits(amount, decimals) {
+export function baseUnits(amount, decimals) {
   if (typeof amount !== 'string' || amount.length > 340 || !/^(?:\d+|\d*\.\d+)$/.test(amount)) {
     throw new Error('Enter a positive decimal amount.');
   }

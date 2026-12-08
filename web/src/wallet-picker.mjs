@@ -16,9 +16,12 @@ function mobileLandingPage() {
   return '';
 }
 
-export function walletPickerMarkup(purpose, { landing, offline }) {
+export function walletPickerMarkup(purpose, { landing, offline, paymentLink }) {
   const creation = purpose === 'create';
-  const guidance = landing
+  const donation = purpose === 'donate';
+  const guidance = donation
+    ? 'Enable your browser wallet, or copy the address in the tip window to send from another wallet.'
+    : landing
     ? creation
       ? 'Open BrainPQ in your wallet app to start a new session.'
       : 'Open BrainPQ in your wallet app, unlock your vault, and enter the transfer again.'
@@ -30,14 +33,18 @@ export function walletPickerMarkup(purpose, { landing, offline }) {
       <button type="button" class="pf-close" aria-label="Close wallet chooser">${icon('close', 18)}</button>
     </header>
     <p id="wallet-picker-purpose">${
-      creation
+      donation
+        ? 'Choose the wallet to send your tip on Ethereum mainnet.'
+        : creation
         ? 'The wallet you choose pays only network gas to create this vault.'
         : `This wallet pays network gas on ${NETWORK.name} to submit your signed withdrawal.`
     }</p>
     <div class="wallet-options" role="group" aria-label="Available wallets"></div>
     <div class="wallet-empty"><strong>No wallet detected</strong><p>${guidance}</p>
       ${
-        landing
+        landing && donation
+          ? `<div class="wallet-app-links"><a rel="noreferrer noopener" href="${paymentLink}">Open MetaMask app ${icon('upRight', 15)}</a></div>`
+          : landing
           ? `<div class="wallet-app-links">
         <a rel="noreferrer noopener" referrerpolicy="no-referrer" href="https://link.metamask.io/dapp/${landing.slice('https://'.length)}">Open in MetaMask ${icon('upRight', 15)}</a>
         <a rel="noreferrer noopener" referrerpolicy="no-referrer" href="https://link.trustwallet.com/open_url?coin_id=60&amp;url=${encodeURIComponent(landing)}">Open in Trust Wallet ${icon('upRight', 15)}</a>
@@ -48,7 +55,7 @@ export function walletPickerMarkup(purpose, { landing, offline }) {
     <p class="pf-sr" role="status"></p>`;
 }
 
-export function chooseGasWallet(registry, { signal, purpose } = {}) {
+export function chooseWallet(registry, { signal, purpose, paymentLink } = {}) {
   if (signal?.aborted || document.querySelector('dialog.wallet-picker[open]')) {
     return Promise.resolve(null);
   }
@@ -58,6 +65,7 @@ export function chooseGasWallet(registry, { signal, purpose } = {}) {
   dialog.setAttribute('aria-describedby', 'wallet-picker-purpose');
   dialog.innerHTML = walletPickerMarkup(purpose, {
     landing: mobileLandingPage(),
+    paymentLink,
     offline: location.protocol === 'file:',
   });
   const options = dialog.querySelector('.wallet-options');

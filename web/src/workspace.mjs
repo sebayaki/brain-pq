@@ -27,7 +27,7 @@ import {
   ensureWalletNetwork,
   walletErrorMessage,
 } from './wallets.mjs';
-import { chooseGasWallet } from './wallet-picker.mjs';
+import { chooseWallet } from './wallet-picker.mjs';
 import { authorizeTransferRequest, prepareTransferRequest } from './transfer-request.mjs';
 import { panelMarkup } from './panels.mjs';
 
@@ -586,7 +586,7 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
       const discovery = createWalletDiscovery();
       let choice;
       try {
-        choice = await chooseGasWallet(discovery, {
+        choice = await chooseWallet(discovery, {
           signal,
           purpose: create ? 'create' : 'withdraw',
         });

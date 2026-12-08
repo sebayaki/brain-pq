@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { getAddress, zeroAddress } from 'viem';
-import { CHAIN_HEX, NETWORK, RPC_URLS } from './network.mjs';
+import { NETWORK, RPC_URLS } from './network.mjs';
 
 const brands = [
   ['Rabby', 'isRabby'],
@@ -117,8 +117,8 @@ const walletMessages = new Map([
   [-32601, 'The selected wallet does not support this request. Try another wallet.'],
   [-32002, 'A request is waiting in your wallet. Open it and finish or cancel the request.'],
   [4900, 'Your wallet disconnected. Open it and reconnect to continue.'],
-  [4901, `Open your wallet and switch to ${NETWORK.name}, then try again.`],
-  [4902, `Enable ${NETWORK.name} in your wallet, then try again.`],
+  [4901, 'Open your wallet and switch to the requested network, then try again.'],
+  [4902, 'Enable the requested network in your wallet, then try again.'],
 ]);
 function walletCode(error) {
   for (let depth = 0; error && depth < 8; depth++) {
@@ -137,20 +137,21 @@ export async function connectWallet(provider) {
     !/^0x[\da-f]{40}$/i.test(accounts[0]) ||
     accounts[0].toLowerCase() === zeroAddress
   ) {
-    throw new Error('Unlock your wallet and select a gas-paying account to continue.');
+    throw new Error('Unlock your wallet and select an account to continue.');
   }
   return getAddress(accounts[0]);
 }
 
-// Call only after the user has chosen to submit a transaction on the pinned network.
-export async function ensureWalletNetwork(provider, signal) {
+// Call only after the user has chosen to submit a transaction on the requested network.
+export async function ensureWalletNetwork(provider, signal, network = NETWORK) {
+  const chainId = '0x' + network.id.toString(16);
   signal?.throwIfAborted();
-  const onNetwork = async () => (await provider.request({ method: 'eth_chainId' })) === CHAIN_HEX;
+  const onNetwork = async () => (await provider.request({ method: 'eth_chainId' })) === chainId;
   const switchNetwork = () => {
     signal?.throwIfAborted();
     return provider.request({
       method: 'wallet_switchEthereumChain',
-      params: [{ chainId: CHAIN_HEX }],
+      params: [{ chainId }],
     });
   };
   if (await onNetwork()) return;
@@ -164,11 +165,11 @@ export async function ensureWalletNetwork(provider, signal) {
         method: 'wallet_addEthereumChain',
         params: [
           {
-            chainId: CHAIN_HEX,
-            chainName: NETWORK.name,
-            nativeCurrency: NETWORK.nativeCurrency,
-            rpcUrls: RPC_URLS,
-            blockExplorerUrls: [NETWORK.blockExplorers.default.url],
+            chainId,
+            chainName: network.name,
+            nativeCurrency: network.nativeCurrency,
+            rpcUrls: network.id === NETWORK.id ? RPC_URLS : network.rpcUrls.default.http,
+            blockExplorerUrls: [network.blockExplorers.default.url],
           },
         ],
       });
@@ -178,9 +179,9 @@ export async function ensureWalletNetwork(provider, signal) {
     }
   } catch (error) {
     if ([4200, -32601].includes(walletCode(error)))
-      throw new Error(`Open your wallet and switch to ${NETWORK.name}, then try again.`);
+      throw new Error(`Open your wallet and switch to ${network.name}, then try again.`);
     throw error;
   }
   signal?.throwIfAborted();
-  if (!(await onNetwork())) throw new Error(`Switch your wallet to ${NETWORK.name} and try again.`);
+  if (!(await onNetwork())) throw new Error(`Switch your wallet to ${network.name} and try again.`);
 }

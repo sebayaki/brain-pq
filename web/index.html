@@ -148,15 +148,31 @@
   <span class="release-version">v{{VERSION}}</span>
 </footer>
 <dialog id="donate" class="info-dialog donation-dialog" aria-labelledby="donate-title">
-  <div class="dialog-head"><h2 id="donate-title">Support BrainPQ</h2><button class="icon-btn" type="button" data-dismiss aria-label="Close donation details"><i data-icon="close"></i></button></div>
-  <div class="donation-content">
-    <p>Send any amount of ETH on Ethereum mainnet.</p>
-    <div class="donation-recipient">
-      <code id="donation-recipient">sebayaki.eth</code>
-      <button class="icon-btn" type="button" id="copy-recipient" aria-label="Copy donation recipient"><i data-icon="copy"></i></button>
+  <header class="donation-head">
+    <div class="donation-art" aria-hidden="true">
+      <svg viewBox="0 0 80 52" fill="none" stroke="currentColor" stroke-linecap="round">
+        <path d="M2 29h9c9 0 11-19 23-19 10 0 14 18 24 18 6 0 10-6 14-6h6"/>
+        <path d="M2 29h9c10 0 13-13 23-13 10 0 14 16 24 16 7 0 11-10 14-10h6"/>
+        <path d="M2 29h9c11 0 14 12 24 12 11 0 14-23 24-23 7 0 9 4 13 4h6"/>
+        <path d="M2 29h9c10 0 14 7 24 7 10 0 14-23 24-23 7 0 9 9 13 9h6"/>
+      </svg>
     </div>
-    <a class="secondary" href="ethereum:sebayaki.eth@1">Open in wallet <i data-icon="upRight"></i></a>
-    <span class="donation-status" role="status" id="donation-status"></span>
+    <button class="icon-btn" type="button" data-dismiss aria-label="Close donation details"><i data-icon="close"></i></button>
+    <h2 id="donate-title">Support <em>BrainPQ</em></h2>
+    <p>Thanks for trying BrainPQ. Your tip helps me keep exploring post-quantum wallets.</p>
+  </header>
+  <div class="donation-content">
+    <div class="donation-recipient">
+      <strong>sebayaki.eth</strong>
+      <button type="button" id="copy-recipient" aria-label="Copy donation address"><i data-icon="copy"></i><span>Copy address</span></button>
+      <code id="donation-recipient"></code>
+    </div>
+    <form id="donation-form">
+      <div class="donation-label"><label for="donation-amount">Tip amount</label><span><i data-icon="eth"></i>Ethereum mainnet</span></div>
+      <div class="donation-input"><input id="donation-amount" inputmode="decimal" type="text" required maxlength="78" placeholder="0.00" aria-label="Tip amount in ETH" autocomplete="off"><span>ETH</span></div>
+      <button id="donation-submit" class="primary" type="submit">Review in wallet <i data-icon="arrow"></i></button>
+    </form>
+    <p class="donation-status" role="status" id="donation-status"></p>
   </div>
 </dialog>
 <dialog id="guide" class="info-dialog" aria-labelledby="guide-title">
