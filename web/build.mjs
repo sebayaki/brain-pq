@@ -4,6 +4,8 @@ import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { mainnet } from 'viem/chains';
+import { BLOCKSCOUT_URL, RPC_URLS } from './src/network.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const web = join(root, 'web');
@@ -62,12 +64,31 @@ for (const path of [...packages].sort()) {
     notices.push(name + ' ' + version + '\n' + (await readFile(join(directory, file), 'utf8')));
 }
 const escapeScript = (code) => code.replace(/<\/script/gi, '<\\/script');
-const page = template.replace('{{DIAGRAM}}', () => diagram.trimEnd());
+const styles = [baseStyles, flowStyles, portfolioStyles, walletStyles].join('\n');
+const app = escapeScript(client.code);
+// The page runs only this script and stylesheet, starts workers only from blobs it builds itself,
+// and contacts only the endpoints the client names. A meta element cannot carry frame-ancestors.
+const only = (text) => `'sha256-${createHash('sha256').update(text).digest('base64')}'`;
+const endpoints = [...RPC_URLS, BLOCKSCOUT_URL, mainnet.rpcUrls.default.http[0]];
+const policy = [
+  "default-src 'none'",
+  'script-src ' + only(app),
+  'style-src ' + only(styles),
+  'img-src data:',
+  'connect-src ' + [...new Set(endpoints.map((url) => new URL(url).origin))].join(' '),
+  'worker-src blob:',
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
+// Like the version, the policy is part of the template, so offline copies carry it unchanged.
+const page = template
+  .replace('{{DIAGRAM}}', () => diagram.trimEnd())
+  .replace('{{CSP}}', () => policy);
 const parts = {
   TEMPLATE: Buffer.from(page).toString('base64'),
   MARK: 'data:image/svg+xml;base64,' + mark.toString('base64'),
-  STYLES: [baseStyles, flowStyles, portfolioStyles, walletStyles].join('\n'),
-  APP: escapeScript(client.code),
+  STYLES: styles,
+  APP: app,
   WORKER: escapeScript(worker.code),
   ESTIMATOR: escapeScript(estimator.code),
   NOTICES: notices

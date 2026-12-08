@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { decodeEventLog, padHex, parseAbi, parseAbiItem, toEventSelector } from 'viem';
-import { NETWORK } from './network.mjs';
+import { BLOCKSCOUT_URL, NETWORK } from './network.mjs';
 import { checkedAddress } from './chain.mjs';
 
 const tokenAbi = parseAbi([
@@ -143,7 +143,7 @@ export async function* indexedHoldings(address, signal) {
     ['tokens', 'ERC-20'],
     ['nft', 'ERC-721,ERC-1155'],
   ]) {
-    const url = new URL(`https://eth-sepolia.blockscout.com/api/v2/addresses/${owner}/${endpoint}`);
+    const url = new URL(`${BLOCKSCOUT_URL}/api/v2/addresses/${owner}/${endpoint}`);
     let cursor = null;
     const seen = new Set();
     do {

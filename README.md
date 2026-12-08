@@ -83,7 +83,7 @@ FOUNDRY_PROFILE=fork forge test -vv
 
 To exercise the release manifest and web submission path end to end, start a disposable node with `anvil --chain-id 11155111 --hardfork amsterdam --gas-limit 200000000`. From the repository root run `node contracts/scripts/smoke-prepared-vault.mjs`. It deploys the shared contracts locally, creates a vault, and prints gas from two successive ETH withdrawal receipts.
 
-Open `dist/index.html` directly, or choose **Offline Client** in the app to save the single-file client. Key recovery works offline. Fetching balances and submitting transactions require a connection. The build writes the HTML checksum to `dist/SHA256SUMS.txt`.
+Open `dist/index.html` directly, or choose **Offline Client** in the app to save the single-file client. Key recovery works offline. Fetching balances and submitting transactions require a connection. The page's Content Security Policy runs only the bundled script and stylesheet and allows connections only to the RPC providers and token index the client names. The build writes the HTML checksum to `dist/SHA256SUMS.txt`.
 
 The Sepolia factory (chain ID `11155111`) was deployed at block **12,293,083**. The client pins the factory, both signature verifiers and the Keccak helper to their deployed code hashes. [Factory on Etherscan](https://sepolia.etherscan.io/address/0xe26c4d806d6E80C7A689F07577CACCe7FAd2D6D9) · [Addresses and deployment transactions](web/src/deployment.json)
 
