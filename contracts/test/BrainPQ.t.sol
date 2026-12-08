@@ -13,6 +13,44 @@ interface TestVm {
     function expectRevert(bytes calldata reason) external;
     function expectRevert(bytes4 selector) external;
     function chainId(uint256 newChainId) external;
+    function warp(uint256 newTimestamp) external;
+}
+
+/// Moves balances like a token but answers false, so a withdrawal treats every transfer as failed.
+contract FalseReturningToken {
+    mapping(address => uint256) public balanceOf;
+
+    constructor() {
+        balanceOf[msg.sender] = 100;
+    }
+
+    function transfer(address to, uint256 amount) external returns (bool) {
+        // Fails without revert data, like the empty answer of a token that returns nothing on success.
+        require(balanceOf[msg.sender] >= amount);
+        balanceOf[msg.sender] -= amount;
+        balanceOf[to] += amount;
+        return false;
+    }
+}
+
+/// On a payment, sends prepared calldata to the vault and keeps the start of the answer.
+contract Reentrant {
+    address private immutable vault;
+    bytes private submission;
+    bytes4 public answer;
+
+    constructor(address vault_) {
+        vault = vault_;
+    }
+
+    function prepare(bytes calldata submission_) external {
+        submission = submission_;
+    }
+
+    receive() external payable {
+        (, bytes memory data) = vault.call(submission);
+        answer = bytes4(data);
+    }
 }
 
 contract BrainPQTest is PreparedKeyFixture {
@@ -27,6 +65,8 @@ contract BrainPQTest is PreparedKeyFixture {
     bytes private mlKey;
 
     function setUp() public {
+        // Forge starts at timestamp 1, where the only earlier deadline is zero.
+        vm.warp(1_800_000_000);
         slh = new TestPQVerifier(0x01);
         ml = new TestPQVerifier(0x02);
         factory = new BrainPQFactory(slh, ml);
@@ -185,6 +225,39 @@ contract BrainPQTest is PreparedKeyFixture {
         vm.expectRevert(BrainPQVault.Expired.selector);
         vault.withdraw(w, slhKey, s, mlKey, m);
         require(vault.nonce() == 0);
+        // The deadline itself is still in time.
+        w.deadline = block.timestamp;
+        (s, m) = signatures(w);
+        vault.withdraw(w, slhKey, s, mlKey, m);
+        require(vault.nonce() == 1);
+    }
+
+    function testRecipientCannotRepeatWithdrawalWhileBeingPaid() public {
+        fundVault();
+        Reentrant recipient = new Reentrant(address(vault));
+        BrainPQVault.Withdrawal memory w = ethWithdrawal();
+        w.recipient = address(recipient);
+        (bytes memory s, bytes memory m) = signatures(w);
+        recipient.prepare(abi.encodeCall(vault.withdraw, (w, slhKey, s, mlKey, m)));
+        vault.withdraw(w, slhKey, s, mlKey, m);
+        require(recipient.answer() == BrainPQVault.InvalidNonce.selector);
+        require(vault.nonce() == 1 && address(recipient).balance == 1 ether && address(vault).balance == 1 ether);
+    }
+
+    function testTokenTransferThatRevertsOrReturnsFalseFailsTheWithdrawal() public {
+        FalseReturningToken token = new FalseReturningToken();
+        BrainPQVault.Withdrawal memory w = BrainPQVault.Withdrawal(
+            BrainPQVault.AssetKind.ERC20, address(token), RECIPIENT, 60, 0, 0, block.timestamp + 1 days
+        );
+        (bytes memory s, bytes memory m) = signatures(w);
+        // The vault holds none of the token yet, so the transfer reverts.
+        vm.expectRevert(BrainPQVault.TransferFailed.selector);
+        vault.withdraw(w, slhKey, s, mlKey, m);
+        // Now the tokens would move, but the token answers that they did not.
+        token.transfer(address(vault), 60);
+        vm.expectRevert(BrainPQVault.TransferFailed.selector);
+        vault.withdraw(w, slhKey, s, mlKey, m);
+        require(vault.nonce() == 0 && token.balanceOf(address(vault)) == 60);
     }
 
     function testDigestMatchesTypedDataAndScopesChainVaultAndFields() public {
@@ -204,11 +277,11 @@ contract BrainPQTest is PreparedKeyFixture {
 
         BrainPQVault another = factory.createVault(keccak256("another SLH key"), keccak256(mlKey), wireKey());
         require(another.withdrawalDigest(w) != digest);
-        uint256 originalChain = block.chainid;
-        vm.chainId(originalChain + 1);
-        require(vault.withdrawalDigest(w) != digest);
-        vm.chainId(originalChain);
         w.recipient = address(0xabcd);
-        require(vault.withdrawalDigest(w) != digest);
+        bytes32 changed = vault.withdrawalDigest(w);
+        require(changed != digest);
+        // Changed last: a chain ID saved before the change is read again after it, so it cannot be restored.
+        vm.chainId(block.chainid + 1);
+        require(vault.withdrawalDigest(w) != changed);
     }
 }
