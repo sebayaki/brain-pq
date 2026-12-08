@@ -43,7 +43,7 @@ test('explains underfunded deployments using the signed fee cap and pending nati
   await assert.rejects(checkDeploymentBalance(client, address, tx), (error) => {
     assert.ok(error.message.includes(address + ' has 0 ETH'));
     assert.ok(error.message.includes('at least 0.002 ETH'));
-    assert.ok(error.message.includes('npm run deploy -- sepolia'));
+    assert.ok(error.message.includes('npm run deploy:contract -- sepolia'));
     return true;
   });
   balance = tx.gas * tx.maxFeePerGas;

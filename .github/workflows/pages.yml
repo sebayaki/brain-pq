@@ -1,16 +1,14 @@
 name: Deploy GitHub Pages
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   version:
@@ -39,7 +37,6 @@ jobs:
 
   build:
     needs: version
-    if: needs.version.outputs.revision != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -75,14 +72,15 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Check the release is still current
-        id: current
         env:
           GH_TOKEN: ${{ github.token }}
           REVISION: ${{ needs.version.outputs.revision }}
         run: |
           tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
-          if [ "$tip" = "$REVISION" ]; then echo 'publish=true' >> "$GITHUB_OUTPUT"; fi
+          if [ "$tip" != "$REVISION" ]; then
+            echo "main has changed. Run npm run deploy to publish its latest commit."
+            exit 1
+          fi
       - name: Publish the verified site
         id: deployment
-        if: steps.current.outputs.publish == 'true'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

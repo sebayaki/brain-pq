@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { panelMarkup } from '../src/panels.mjs';
+import { networkFor } from '../src/network.mjs';
 
 const address = '0x0000000000000000000000000000000000000011';
 const asset = { kind: 0, contract: null, decimals: 18, balance: 10n ** 18n };
@@ -108,7 +109,7 @@ test('places the chain picker only after passphrase lookup settles', () => {
 });
 
 test('asks for fresh recovery inputs and explicit loss acknowledgement before wallet selection', () => {
-  const creating = { mode: 'owner', address, absent: true, dialog: 'recovery' };
+  const creating = { mode: 'owner', address, network: networkFor('sepolia'), absent: true, dialog: 'recovery' };
   const html = panelMarkup(creating);
   assert.match(html, /data-form="recovery"/);
   assert.match(html, /name="recovery-passphrase" type="password"[^>]*required/);
@@ -137,7 +138,7 @@ test('asks for fresh recovery inputs and explicit loss acknowledgement before wa
 
 test('an unlocked vault shows the selected token amount from review through confirmation', () => {
   const token = { ...asset, kind: 1, contract: '0x0000000000000000000000000000000000000033', symbol: 'TEST12' };
-  const session = { ...vault, mode: 'owner', rows: [asset, token] };
+  const session = { ...vault, mode: 'owner', network: networkFor('sepolia'), rows: [asset, token] };
   const recipient = '0x0000000000000000000000000000000000000022';
   const draft = { asset: token, recipient, amount: '1.0000' };
   const request = {

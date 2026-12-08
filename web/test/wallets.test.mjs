@@ -143,7 +143,7 @@ test('shows a wallet prompt only when its interactive request starts', async () 
 });
 
 test('switches to the release network only when needed and rechecks after adding a missing chain', async () => {
-  let chain = '0x1',
+  let chain = '0xaa36a7',
     missing = true;
   const calls = [];
   const provider = {
@@ -176,7 +176,7 @@ test('switches to the release network only when needed and rechecks after adding
   assert.deepEqual(calls, ['eth_chainId']);
   await assert.rejects(
     ensureWalletNetwork({
-      request: async ({ method }) => (method === 'eth_chainId' ? '0x1' : null),
+      request: async ({ method }) => (method === 'eth_chainId' ? '0xaa36a7' : null),
     }),
     /Switch your wallet/,
   );
@@ -190,7 +190,7 @@ test('never opens a follow-up wallet prompt after cancellation and explains unsu
       {
         request: async ({ method }) => {
           calls.push(method);
-          if (method === 'eth_chainId') return '0x1';
+          if (method === 'eth_chainId') return '0xaa36a7';
           abort.abort();
           throw { code: 4902 };
         },
@@ -203,11 +203,11 @@ test('never opens a follow-up wallet prompt after cancellation and explains unsu
   await assert.rejects(
     ensureWalletNetwork({
       request: async ({ method }) => {
-        if (method === 'eth_chainId') return '0x1';
+        if (method === 'eth_chainId') return '0xaa36a7';
         throw { code: 4200 };
       },
     }),
-    /Open your wallet and switch to Sepolia/,
+    /Open your wallet and switch to Ethereum/,
   );
   assert.match(walletErrorMessage({ cause: { code: -32002 } }), /waiting in your wallet/);
   assert.match(walletErrorMessage({ code: 4001 }), /closed the wallet request/);

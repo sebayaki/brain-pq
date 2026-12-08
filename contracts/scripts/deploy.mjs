@@ -23,7 +23,7 @@ export async function checkDeploymentBalance(client, address, tx) {
     throw new Error(
       `Insufficient gas funds on ${chain.name}. Deployer ${address} has ${amount(balance)}. ` +
       `This step needs a balance of at least ${amount(required)} at its signed fee cap. ` +
-      `Fund the address and rerun npm run deploy -- ${chain.key}.`,
+      `Fund the address and rerun npm run deploy:contract -- ${chain.key}.`,
     );
   }
 }

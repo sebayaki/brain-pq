@@ -115,11 +115,23 @@ For Sepolia, start `anvil --chain-id 11155111 --hardfork amsterdam --gas-limit 2
 
 The HTML checksum is in `dist/SHA256SUMS.txt`. The Content Security Policy pins the script and stylesheet by SHA-256 and restricts connections to configured RPC providers and token indexes. The script includes both the key and strength-estimation workers.
 
-The client starts on Sepolia and remembers your network choice. The release registry records verified deployment receipts. Before receipts are published, the client checks the pinned CREATE2 plan against the live factory, its verifiers and the predicted vault address. [Release registry](web/src/deployment.json)
+The client starts on Ethereum mainnet and remembers your network choice. The release registry includes the four deployment receipts for each of the nine mainnets and Sepolia. The client checks the selected network’s factory, verifiers and predicted vault address onchain. [Release registry](web/src/deployment.json)
 
 </details>
 
-## Deploy to Sepolia or mainnet
+## Publish the site
+
+Sign in to GitHub CLI with `gh auth login`, push the changes you want to publish to `main`, then run:
+
+```sh
+npm run deploy
+```
+
+Pushes to `main` run CI. This command starts the Pages workflow for the current remote `main`, or joins its active run. A designated reviewer can run the same command to approve the `github-pages` deployment from the terminal. It prints the run URL and waits for publication.
+
+**v1.0.0** is the first mainnet release. Increment the major version for incompatible derivation or contract changes and the minor version for new features or layout changes. A manual release bumps the patch by default and reuses the tag when republishing the same revision.
+
+## Deploy the contracts
 
 Enable your target networks in Alchemy. Deployment and verification use one app key to build each network’s RPC URL. Save these keys in `contracts/.env` (gitignored), or point `BRAINPQ_ENV_FILE` to another file. [Alchemy network endpoints](https://www.alchemy.com/docs/reference/node-supported-chains)
 
@@ -129,7 +141,7 @@ ALCHEMY_API_KEY=
 ```
 
 ```sh
-npm run deploy -- sepolia
+npm run deploy:contract -- sepolia
 ```
 
 For mainnet, replace `sepolia` with `ethereum`, `base`, `arbitrum`, `optimism`, `bnb`, `robinhood`, `polygon`, `avalanche` or `arc`. You sign up to four CREATE2 transactions locally and pay network gas. Shared salts give every chain the same predicted factory address, `0x99facb5e356c63bff8E92c10Eec707777298d3C5`. [Addresses, salts and code hashes](contracts/scripts/mainnet-create2.json) · [CREATE2 deployer specification](https://eips.ethereum.org/EIPS/eip-7997)
@@ -148,8 +160,6 @@ npm run verify:deployment -- <network> <slh-tx> <helper-tx> <ml-tx> <factory-tx>
 Review and commit the resulting `web/src/deployment.json` to include the verified receipts in the offline client. The registry contains only public deployment data.
 
 </details>
-
-Development releases use `0.x.y`. Bump the minor for features, layout changes or incompatible recovery changes. Pages bumps the patch for other changes on `main`. **v1.0.0** is reserved for the first production release.
 
 ## Related research
 

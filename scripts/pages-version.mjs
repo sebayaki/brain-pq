@@ -39,7 +39,8 @@ function release(source) {
   if (tip !== source) {
     // A retry after the automatic patch commit should reuse that exact release.
     if (!current || git('show', '-s', '--format=%P', tip) !== source ||
-        git('show', '-s', '--format=%s', tip) !== `Release ${current}`) return '';
+        git('show', '-s', '--format=%s', tip) !== `Release ${current}`)
+      throw new Error('main has changed. Run npm run deploy to publish its latest commit.');
   }
   git('checkout', '--detach', tip);
   const version = packageVersion();

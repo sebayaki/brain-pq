@@ -39,7 +39,7 @@ test('reads the four mainnet assets at the same block with exact base units', as
       return tokenReplies[contracts.indexOf(params[0].to)];
     },
   });
-  const { blockNumber, balances } = await readMainnetBalances(provider, owner);
+  const { blockNumber, balances } = await readBalances(provider, owner);
 
   assert.equal(blockNumber, BigInt(block));
   assert.deepEqual(nativeCalls, [[owner, block]]);
@@ -99,8 +99,8 @@ test('the Sepolia client queries its native balance and the Circle test token', 
     eth_chainId: () => '0xaa36a7',
     eth_call([{to}]) { contracts.push(to); return zeroWord; },
   });
-  const {balances} = await readBalances(provider, owner);
+  const {balances} = await readBalances(provider, owner, 11155111);
   assert.deepEqual(balances.map((asset) => asset.symbol), ['ETH', 'USDC']);
   assert.deepEqual(contracts, ['0x1c7d4b196cb0c7b01d743fbc6116a902379c7238']);
-  await assert.rejects(readBalances(mockProvider(), owner), /Sepolia/);
+  await assert.rejects(readBalances(mockProvider(), owner, 11155111), /Sepolia/);
 });

@@ -1,6 +1,6 @@
 {
   "name": "brain-pq",
-  "version": "0.14.1",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -9,7 +9,8 @@
   },
   "scripts": {
     "build": "node web/build.mjs",
-    "deploy": "node contracts/scripts/deploy.mjs",
+    "deploy": "node scripts/deploy-pages.mjs",
+    "deploy:contract": "node contracts/scripts/deploy.mjs",
     "verify:deployment": "node contracts/scripts/verify-deployment.mjs",
     "test": "node --test web/test/*.test.mjs"
   },

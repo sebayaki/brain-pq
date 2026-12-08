@@ -70,20 +70,19 @@ test('browser and Solidity match the same prepared ML public key commitment', as
 });
 
 test('matches the independently signed Solidity fork withdrawal digest', () => {
-  assert.equal(withdrawalDigest(vault, withdrawal, 1), reference);
-  assert.notEqual(withdrawalDigest(vault, withdrawal), reference);
+  assert.equal(withdrawalDigest(vault, withdrawal), reference);
+  assert.notEqual(withdrawalDigest(vault, withdrawal, 11155111), reference);
   const pkg = makeSignedWithdrawal(vault, withdrawal, proofs, 1);
-  assert.throws(() => verifySignedWithdrawal(pkg), /Sepolia/);
-  const verifyMainnet = (input) => verifySignedWithdrawal(input, 1);
-  assert.deepEqual(verifyMainnet(pkg), pkg);
+  assert.throws(() => verifySignedWithdrawal(pkg, 11155111), /Sepolia/);
+  assert.deepEqual(verifySignedWithdrawal(pkg), pkg);
   assert.throws(
-    () => verifyMainnet({ ...pkg, withdrawal: { ...withdrawal, amount: '124' } }),
+    () => verifySignedWithdrawal({ ...pkg, withdrawal: { ...withdrawal, amount: '124' } }),
     /digest/,
   );
-  assert.throws(() => verifyMainnet({ ...pkg, chainId: 2 }), /mainnet/);
-  assert.throws(() => verifyMainnet({ ...pkg, mlSignature: '0xaabb' }), /ML signature/);
+  assert.throws(() => verifySignedWithdrawal({ ...pkg, chainId: 2 }), /mainnet/);
+  assert.throws(() => verifySignedWithdrawal({ ...pkg, mlSignature: '0xaabb' }), /ML signature/);
   assert.throws(
-    () => verifyMainnet({ ...pkg, mlSignature: '0x' + '00'.repeat(2420) }),
+    () => verifySignedWithdrawal({ ...pkg, mlSignature: '0x' + '00'.repeat(2420) }),
     /signatures are invalid/,
   );
 });
@@ -225,10 +224,10 @@ test('checks official factory, provenance, nonce, commitments, simulation and wa
   assert.equal(calls[1][1].to, predicted);
   assert.equal(calls[1][1].value, '0x0');
   assert.equal(calls[1][1].chainId, CHAIN_HEX);
-  await assert.rejects(submitWithdrawal(client, provider, pkg, { ...d, chainId: 1 }), /mainnet/);
+  await assert.rejects(submitWithdrawal(client, provider, pkg, { ...d, chainId: 11155111 }), /Sepolia/);
   await assert.rejects(
-    submitWithdrawal({ ...client, getChainId: async () => 1 }, provider, pkg, d),
-    /Connect to Sepolia/,
+    submitWithdrawal({ ...client, getChainId: async () => 11155111 }, provider, pkg, d),
+    /Connect to Ethereum mainnet/,
   );
   assert.equal(calls[1][1].data, calls[0][1].data);
   const [, , , submittedKey] = decodeAbiParameters(
@@ -256,13 +255,7 @@ test('checks official factory, provenance, nonce, commitments, simulation and wa
     ),
     /account or network changed/,
   );
-  const mainnet = setup({ slhKeyHash: keccak256(slhKey), mlKeyHash: mlKeyCommitment(mlKey) }, 1);
-  const mainMessage = hexToBytes(withdrawalDigest(mainnet.predicted, withdrawal, 1));
-  const mainPackage = makeSignedWithdrawal(mainnet.predicted, withdrawal, {
-    slhKey, mlKey, slhSignature: bytesToHex(slh_dsa_sha2_128s.sign(mainMessage, slh.secretKey)),
-    mlSignature: bytesToHex(ml_dsa44.sign(mainMessage, ml.secretKey)),
-  }, 1);
-  await assert.rejects(submitWithdrawal({ ...mainnet.client, estimateGas: async () => 1n << 25n }, mainnet.provider, mainPackage, mainnet.d), /gas limit/);
+  await assert.rejects(submitWithdrawal({ ...client, estimateGas: async () => 1n << 25n }, provider, pkg, d), /gas limit/);
   await assert.rejects(
     submitWithdrawal({ ...client, getCode: async () => '0x6000' }, provider, pkg, d),
     /bytecode/,

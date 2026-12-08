@@ -24,7 +24,7 @@ export function networkFor(value) {
   if (!network) throw new Error('Unsupported network.');
   return network;
 }
-export const DEFAULT_NETWORK = networkFor('sepolia');
+export const DEFAULT_NETWORK = networkFor('ethereum');
 export function networkName(chainId) {
   return chainId === 1 ? 'Ethereum mainnet' : networkFor(chainId).name;
 }
