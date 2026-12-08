@@ -13,125 +13,149 @@ An EVM vault you recover from a passphrase. **Every withdrawal requires two post
   <img src="web/assets/readme-flow.svg" width="388" alt="The hash-based SLH-DSA key and the lattice-based ML-DSA key sign the same withdrawal. The vault requires both signatures.">
 </p>
 
-**Unaudited research preview. Use at your own risk.** BrainPQ’s contracts are unaudited. Review the client and contract code and verify the deployment before use.
+**Unaudited research preview. Use at your own risk.** Review the code and verify the deployment before depositing.
 
 ## Using a vault
 
-1. **Create or find a vault.** Enter a passphrase and optional email salt. Choose a network. The client derives both keys locally and checks its address prediction against the selected factory before showing the address. Before creating a vault, re-enter the inputs to verify that they recover the same address and acknowledge that lost inputs cannot be reset. Any wallet can create the vault for the cost of network gas. Withdrawals require both signatures, even from the wallet that created it.
-2. **Receive or watch.** After creation is confirmed on your chosen network, send its native currency, ERC-20 tokens, ERC-721 NFTs or ERC-1155 items to the vault address. **Watch vault** searches supported networks for the address. Select a discovered chain to see its verified holdings.
+1. **Create or find a vault.** Enter your passphrase and optional email salt, then choose a network. Your browser derives both keys and checks the address with the factory. For a new vault, repeat the inputs to confirm the address and acknowledge that lost inputs cannot be reset. Any wallet can pay for creation. Only the two keys authorize withdrawals.
+2. **Receive or watch.** Once creation is confirmed, the vault can receive native currency, ERC-20 tokens, ERC-721 NFTs and ERC-1155 items. **Watch vault** finds the address across supported networks. Pick a chain to see its holdings.
+3. **Withdraw.** Unlock with the same inputs and choose **Send** on a holding. Review the transfer, then choose **Sign transfer** to sign with both keys locally. **Submit with wallet** lets any compatible wallet broadcast it and pay gas.
 
-   **Unsupported deposits can be permanently locked.** The vault cannot withdraw NFTs that require custom transfer methods, such as original CryptoPunks. It also reverts the entire withdrawal if a token’s `transfer` returns `false`, even when the token has moved the balance. Avoid depositing either kind of asset. [Vault withdrawal logic](contracts/src/BrainPQVault.sol)
-
-3. **Withdraw.** Unlock with the same inputs, choose **Send** on a holding and review the transfer. **Sign transfer** produces both signatures locally. **Submit with wallet** lets any compatible wallet broadcast and pay gas.
+**Check before depositing.** Original CryptoPunks and other NFTs with custom transfer methods can get stuck permanently. So can tokens whose `transfer` returns `false`. That return value reverts the withdrawal, including any balance change. [Vault withdrawal logic](contracts/src/BrainPQVault.sol)
 
 ## Security model
 
-### Two checks on the same instruction
+### Two signatures per withdrawal
 
-The vault commits to the raw SLH public key and the canonical prepared ML public key with Keccak-256. For a withdrawal digest $d$, it checks both keys against those commitments and enforces the following rule.
+Both keys sign the same 32-byte EIP-712 digest $d$. It binds the chain ID, vault, asset type, token contract and ID, recipient, amount, nonce and expiry. Changing the recipient invalidates both signatures. A successful withdrawal consumes the nonce. [Vault contract](contracts/src/BrainPQVault.sol) · [EIP-712](https://eips.ethereum.org/EIPS/eip-712)
+
+The vault checks the raw SLH public key and the canonical prepared ML public key against their Keccak-256 commitments, then verifies both signatures.
 
 ```math
 \mathrm{Verify}_{\mathrm{SLH}}(pk_s, d, \sigma_s) \;\land\; \mathrm{Verify}_{\mathrm{ML}}(pk_m, d, \sigma_m)
 ```
 
-| Signature scheme | Built on | NIST target | Public key | Signature |
+| Signature scheme | Basis | NIST target | Public key | Signature |
 | :--- | :--- | :---: | ---: | ---: |
 | [SLH-DSA-SHA2-128s](https://csrc.nist.gov/pubs/fips/205/final) | Hash functions (SPHINCS+) | Category 1 | 32 B | 7,856 B |
-| [ML-DSA-44](https://csrc.nist.gov/pubs/fips/204/final) | Hard problems on module lattices | Category 2 | 1,312 B | 2,420 B |
+| [ML-DSA-44](https://csrc.nist.gov/pubs/fips/204/final) | Module lattices | Category 2 | 1,312 B | 2,420 B |
 
-If one scheme becomes forgeable, the other signature is still required, assuming its key stays secret and the verifier is sound. NIST benchmarks Category 1 against AES-128 key search and Category 2 against finding a collision in a 256-bit hash. These targets describe individual schemes and cannot be added into a vault security rating. [NIST security categories](https://csrc.nist.gov/Projects/Post-Quantum-Cryptography/Post-Quantum-Cryptography-Standardization/Evaluation-Criteria/Security-%28Evaluation-Criteria%29)
-
-Both schemes sign the same 32-byte EIP-712 digest. It binds the chain, vault, asset, token ID, recipient, amount, nonce and expiry. A relayer can submit a signed transfer. Changing its destination invalidates both signatures, and a successful transfer consumes its nonce. [Vault contract](contracts/src/BrainPQVault.sol) · [EIP-712](https://eips.ethereum.org/EIPS/eip-712)
+If one scheme becomes forgeable, the other still protects withdrawals while its key stays secret and its verifier is sound. NIST compares Category 1 to AES-128 key search and Category 2 to finding a collision in a 256-bit hash. Each rating applies only to its own scheme. [NIST security categories](https://csrc.nist.gov/Projects/Post-Quantum-Cryptography/Post-Quantum-Cryptography-Standardization/Evaluation-Criteria/Security-%28Evaluation-Criteria%29)
 
 ### One recovery secret
 
-The browser normalizes both inputs with Unicode NFKC and encodes them as UTF-8. Case and passphrase whitespace matter. The optional email defaults to empty and is trimmed at both ends.
+The browser applies Unicode NFKC to both inputs and encodes them as UTF-8. Case and passphrase whitespace matter. The email salt is trimmed at both ends and defaults to an empty string.
 
-| Stage | Recovery profile | Output |
+| Stage | Settings | Output |
 | :--- | :--- | :--- |
-| [scrypt](https://www.rfc-editor.org/rfc/rfc7914) | $N=2^{19}$, $r=8$, $p=2$. Two jobs reuse a 512 MiB working array. | 32 bytes |
-| [Argon2id](https://www.rfc-editor.org/rfc/rfc9106) | Takes the raw scrypt output. Version 19, 352 MiB, 8 passes, 1 lane. | 256-bit root |
-| [HKDF-SHA-256](https://www.rfc-editor.org/rfc/rfc5869) | A separate label for each signature scheme. | 48-byte SLH seed and 32-byte ML seed |
+| [scrypt](https://www.rfc-editor.org/rfc/rfc7914) | $N=2^{19}$, $r=8$, $p=2$. Both jobs reuse one 512 MiB array. | 32 bytes |
+| [Argon2id](https://www.rfc-editor.org/rfc/rfc9106) | Raw scrypt output, version 19, 352 MiB, 8 passes, 1 lane | 256-bit root |
+| [HKDF-SHA-256](https://www.rfc-editor.org/rfc/rfc5869) | One label per scheme | 48-byte SLH seed, 32-byte ML seed |
 
-The 256-bit root yields at most $2^{256}$ distinct seed pairs. With a known email salt, six words drawn independently and uniformly from a 7,776-word list give $\log_2(7776^6) \approx 77.5$ bits of passphrase entropy. Both memory-hard stages raise the cost of each guess. A favorite quotation can be guessed early, and anyone can check a guess offline against the public key commitments. The app's meter estimates guesswork, and the entry form asks for confirmation before it continues with an estimate below 40 bits. [EFF word lists](https://www.eff.org/dice) · [Exact salts and labels](web/src/keys.mjs) · [Public recovery vector and OpenSSL checks](web/test/keys.test.mjs)
+The root yields at most $2^{256}$ seed pairs. With a known salt, six words drawn independently and uniformly from a 7,776-word list give $\log_2(7776^6) \approx 77.5$ bits of entropy. Anyone can test guesses offline against the public commitments. Both memory-hard stages slow each guess, but a familiar quotation may be guessed early. The app asks for confirmation when it estimates less than 40 bits of guesswork. [EFF word lists](https://www.eff.org/dice) · [Exact salts and labels](web/src/keys.mjs) · [Recovery vector and OpenSSL checks](web/test/keys.test.mjs)
 
 ### Remaining risks
 
-- **Lost or exposed inputs affect both keys.** Anyone who learns the passphrase and salt can regenerate both. There is no password reset, administrator override or key rotation.
-- **The client and chain remain trusted.** A compromised browser or modified HTML can capture the inputs or sign the wrong transfer. The selected chain’s consensus and the on-chain verifier implementations are also part of the security model. Transfers are public, and holdings lookups reveal the vault address to public network services.
-- **Key preparation trades creation gas for cheaper withdrawals.** The factory expands the 1,312-byte ML public key once. It commits to 20,544 bytes comprising the public-key digest, transformed public vector, and expanded matrix. The client regenerates these public bytes offline and includes them with each withdrawal. The vault checks their hash before running both verifiers. [Solidity preparation](contracts/src/MLDSAKey.sol) · [Client preparation](web/src/prepared-ml-key.mjs)
-- **A verifier bug can lock funds.** The on-chain ML-DSA-44 verifier and its Keccak helper use unaudited research code from Fireblocks. If either signature verifier consistently rejects a vault’s valid signatures, even the owner can lose access to its funds. The factory checks a minimum count of large centered coefficients. Honest key generation is established locally by the client. The shared Keccak helper is bound by runtime hash. Its underlying permutation bytecode has no preserved source generator. [Pinned upstream safety report](https://github.com/fireblocks-labs/evm-ml-dsa-verifier/blob/cca262b537a5ac2ee55efb427e5c61de0308e566/docs/SAFETY.md) · [Helper provenance](https://github.com/fireblocks-labs/evm-ml-dsa-verifier/blob/cca262b537a5ac2ee55efb427e5c61de0308e566/helpers/README.md)
+- **Recovery.** Anyone with your passphrase and salt can regenerate both keys. There is no reset, administrator override or key rotation.
+- **Browser and network.** A compromised browser or modified HTML can steal your inputs or sign a different transfer. Security also depends on chain consensus and the on-chain verifiers. Transfers are public, and holdings lookups reveal the vault address to RPC and token index providers.
+- **Verifier bugs.** A verifier that rejects valid signatures can lock funds. The ML-DSA verifier and Keccak helper use unaudited Fireblocks research code. The factory requires at least 512 large centered coefficients in the ML key. Honest key generation still depends on the client. The verifier pins the helper’s runtime hash. Its permutation bytecode has no preserved source generator. [Upstream safety report](https://github.com/fireblocks-labs/evm-ml-dsa-verifier/blob/cca262b537a5ac2ee55efb427e5c61de0308e566/docs/SAFETY.md) · [Helper provenance](https://github.com/fireblocks-labs/evm-ml-dsa-verifier/blob/cca262b537a5ac2ee55efb427e5c61de0308e566/helpers/README.md)
 
-A local Anvil benchmark measured average transaction gas for the same operations at two Solidity optimizer settings. Actual costs depend on the inputs, signatures, recipient state and network gas schedule.
+### Key preparation and gas
+
+To make withdrawals cheaper, the factory prepares the ML key at creation. It expands 1,312 bytes into 20,544 bytes containing the key digest, transformed public vector and expanded matrix. The vault stores their hash. For each withdrawal, the client rebuilds those bytes offline and submits them with the signatures. The vault verifies the hash and both signatures. [Solidity preparation](contracts/src/MLDSAKey.sol) · [Client preparation](web/src/prepared-ml-key.mjs)
 
 | Operation | 200 runs | 20,000 runs |
 | :--- | ---: | ---: |
 | Create a vault (3 transactions) | 8,639,552 gas | 7,578,949 gas |
 | Withdraw ETH (4 transactions) | 3,619,027 gas | 3,205,422 gas |
 
+Average gas per transaction on local Anvil. Costs vary with inputs, signatures, recipient state and the network’s gas schedule.
+
 ## Build and verify
 
-The following commands run from the repository root with Node.js **26.14.0**, Foundry **1.10.1** and Solidity **0.8.39**. The release build uses Cancun, via-IR and **20,000 optimizer runs**.
+From the repo root, use Node.js **26.14.0**, Foundry **1.10.1** and Solidity **0.8.39**. The release targets Cancun with via-IR and **20,000 optimizer runs**.
 
 ```sh
 npm ci
 npm test
+(cd contracts && forge test)
 npm run build
-cd contracts
-forge test
-# Set MAINNET_RPC_URL to an archive RPC serving block 24,000,000.
-FOUNDRY_PROFILE=fork forge test -vv
 ```
 
-To exercise vault creation and both signatures locally, start Anvil on the desired chain ID. For Ethereum, run `anvil --chain-id 1 --hardfork cancun` and `node contracts/scripts/smoke-prepared-vault.mjs 8545 ethereum` in another terminal. For Sepolia, use `anvil --chain-id 11155111 --hardfork amsterdam --gas-limit 200000000` and pass `sepolia` instead. The smoke test accepts only a loopback Anvil node and estimates deployment gas on that node.
+Open `dist/index.html`, or download **Offline Client** from the app. You can recover keys offline. Balance lookups and transaction submission need a connection.
 
-Open `dist/index.html` directly, or choose **Offline Client** in the app to save the single-file client. Key recovery works offline. Fetching balances and submitting transactions require a connection. The page's Content Security Policy pins the application script and stylesheet by SHA-256. The script includes both the key and strength-estimation workers. Connections are restricted to the configured RPC providers and token indexes. The build writes the HTML checksum to `dist/SHA256SUMS.txt`.
+<details>
+<summary>Fork and end-to-end tests</summary>
 
-The client starts on Sepolia and remembers your network selection. Published deployments are generated from transaction receipts. A network awaiting receipt publication can use the pinned CREATE2 plan only after the live factory, its verifiers and the predicted vault address pass the same checks. [Release registry](web/src/deployment.json)
+For fork tests, set `MAINNET_RPC_URL` to an Ethereum archive RPC serving block `24,000,000`.
 
-### Deploy to Sepolia or mainnet
+```sh
+(cd contracts && FOUNDRY_PROFILE=fork forge test -vv)
+```
 
-Run `npm ci` from the repository root. Save the deployer's private key and an Alchemy app key in `contracts/.env` (ignored by Git).
+The smoke test creates a vault and withdraws with both signatures. It estimates gas on loopback Anvil. Run these in two terminals from the repo root.
+
+```sh
+# Terminal 1
+anvil --chain-id 1 --hardfork cancun
+# Terminal 2
+node contracts/scripts/smoke-prepared-vault.mjs 8545 ethereum
+```
+
+For Sepolia, start `anvil --chain-id 11155111 --hardfork amsterdam --gas-limit 200000000` and pass `sepolia` to the script.
+
+</details>
+
+<details>
+<summary>Offline client and deployment checks</summary>
+
+The HTML checksum is in `dist/SHA256SUMS.txt`. The Content Security Policy pins the script and stylesheet by SHA-256 and restricts connections to configured RPC providers and token indexes. The script includes both the key and strength-estimation workers.
+
+The client starts on Sepolia and remembers your network choice. The release registry records verified deployment receipts. Before receipts are published, the client checks the pinned CREATE2 plan against the live factory, its verifiers and the predicted vault address. [Release registry](web/src/deployment.json)
+
+</details>
+
+## Deploy to Sepolia or mainnet
+
+Enable your target networks in Alchemy. Deployment and verification use one app key to build each network’s RPC URL. Save these keys in `contracts/.env` (gitignored), or point `BRAINPQ_ENV_FILE` to another file. [Alchemy network endpoints](https://www.alchemy.com/docs/reference/node-supported-chains)
 
 ```dotenv
 TEST_PRIVATE_KEY=
 ALCHEMY_API_KEY=
 ```
 
-The deployment and receipt verification commands build the RPC URL from the network name and the same Alchemy key. Enable the networks you plan to use in your Alchemy app. The scripts load `contracts/.env` automatically. Set `BRAINPQ_ENV_FILE` if you keep these values in a different file. Run one command per network. [Alchemy network endpoints](https://www.alchemy.com/docs/reference/node-supported-chains)
-
 ```sh
-npm run deploy -- ethereum
-npm run deploy -- base
-npm run deploy -- arbitrum
-npm run deploy -- optimism
-npm run deploy -- bnb
-npm run deploy -- robinhood
-npm run deploy -- polygon
-npm run deploy -- avalanche
-npm run deploy -- arc
 npm run deploy -- sepolia
 ```
 
-Each command signs locally and pays network gas for up to four CREATE2 transactions. All targets use the same salts and predicted factory address, `0x99facb5e356c63bff8E92c10Eec707777298d3C5`. The script checks the client’s vault creation code, the canonical deployer, all four init code hashes and the deployed runtime at each address. Rerunning skips matching contracts and resumes pending transactions from `contracts/deployments/<network>/<factory-address>/`. [Pinned addresses, salts and code hashes](contracts/scripts/mainnet-create2.json) · [CREATE2 deployer specification](https://eips.ethereum.org/EIPS/eip-7997)
+For mainnet, replace `sepolia` with `ethereum`, `base`, `arbitrum`, `optimism`, `bnb`, `robinhood`, `polygon`, `avalanche` or `arc`. You sign up to four CREATE2 transactions locally and pay network gas. Shared salts give every chain the same predicted factory address, `0x99facb5e356c63bff8E92c10Eec707777298d3C5`. [Addresses, salts and code hashes](contracts/scripts/mainnet-create2.json) · [CREATE2 deployer specification](https://eips.ethereum.org/EIPS/eip-7997)
 
-After confirmation the script verifies the four original transactions, checks the vault prediction and updates the release registry. If contracts were deployed separately, compile the contracts and run `npm run verify:deployment -- <network> <slh-tx> <helper-tx> <ml-tx> <factory-tx>` using an archive RPC for that network. Review and commit the resulting `web/src/deployment.json` to include the verified deployment in the offline client. The registry contains public deployment data only.
+<details>
+<summary>Resume a deployment or verify existing contracts</summary>
 
-Development releases use `0.x.y`. Increment the minor version for features, layout changes or incompatible changes to vault recovery. Pages increments the patch for other changes on `main`. Reserve **v1.0.0** for the first production release.
+Rerun the same command to skip matching contracts and resume pending transactions in `contracts/deployments/<network>/<factory-address>/`. The script checks the client’s vault creation code, the canonical deployer, all four init code hashes and the runtime at each deployed address. After checking the four receipts and the factory’s vault address prediction, it updates the release registry.
+
+For contracts deployed separately, run `(cd contracts && forge build)` and supply the original transaction hashes in deployment order. Verification needs an archive RPC for that network.
+
+```text
+npm run verify:deployment -- <network> <slh-tx> <helper-tx> <ml-tx> <factory-tx>
+```
+
+Review and commit the resulting `web/src/deployment.json` to include the verified receipts in the offline client. The registry contains only public deployment data.
+
+</details>
+
+Development releases use `0.x.y`. Bump the minor for features, layout changes or incompatible recovery changes. Pages bumps the patch for other changes on `main`. **v1.0.0** is reserved for the first production release.
 
 ## Related research
 
-- The designs behind the two signature standards are described in [The SPHINCS+ Signature Framework](https://eprint.iacr.org/2019/1086) and [CRYSTALS–Dilithium](https://eprint.iacr.org/2017/633).
-- Khodaiemehr, Bagheri and Feng study contract custody on unmodified Ethereum using a sidechain, checkpoints and fraud proofs. Their proof applies to that protocol. BrainPQ verifies both signatures directly in Ethereum contracts. [PQ-Vault preprint](https://arxiv.org/abs/2610.29230)
+- The signature schemes build on [The SPHINCS+ Signature Framework](https://eprint.iacr.org/2019/1086) and [CRYSTALS–Dilithium](https://eprint.iacr.org/2017/633).
+- Khodaiemehr, Bagheri and Feng study custody on unmodified Ethereum using a sidechain, checkpoints and fraud proofs. Their proof covers that protocol. BrainPQ verifies both signatures in its EVM contracts. [PQ-Vault preprint](https://arxiv.org/abs/2610.29230)
 
 ## License
 
-BrainPQ is distributed under the [MIT License](LICENSE).
-
-The Fireblocks ML-DSA kernels, helper runtime and adapted verifier use the upstream MIT license. [Vendored license](contracts/src/vendor/fireblocks/LICENSE) · [Pinned source](https://github.com/fireblocks-labs/evm-ml-dsa-verifier/tree/cca262b537a5ac2ee55efb427e5c61de0308e566)
+BrainPQ uses the [MIT License](LICENSE). The Fireblocks ML-DSA kernels, helper runtime and adapted verifier retain their upstream MIT license. [Vendored license](contracts/src/vendor/fireblocks/LICENSE) · [Pinned source](https://github.com/fireblocks-labs/evm-ml-dsa-verifier/tree/cca262b537a5ac2ee55efb427e5c61de0308e566)
 
 ## Support BrainPQ
 
-Donate to **sebayaki.eth**.
-
-`0x980Cd99311f3b3264f5dfdCE33D204A8d6d492E4`
+Donations to **sebayaki.eth** · `0x980Cd99311f3b3264f5dfdCE33D204A8d6d492E4`
