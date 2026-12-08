@@ -75,6 +75,8 @@ Open `dist/index.html` directly, or choose **Offline Client** in the app to save
 
 The Sepolia factory (chain ID `11155111`) uses CREATE2 to bind each address to its key commitments and verifiers. The deployment record pins the factory, verifiers and code hashes. [Factory on Sepolia](https://sepolia.etherscan.io/address/0x20bbeda9C78D4E689a5092a69d3571409b0E790a) · [Deployment record](web/src/deployment.json) · [Verification script](contracts/scripts/verify-sepolia.mjs)
 
+Development releases use `0.x.y`. Increment the minor version for features, layout changes or incompatible changes to vault recovery. Pages increments the patch for other changes on `main`. Reserve **v1.0.0** for the first production release.
+
 ## Related research
 
 - The designs behind the two signature standards are described in [The SPHINCS+ Signature Framework](https://eprint.iacr.org/2019/1086) and [CRYSTALS–Dilithium](https://eprint.iacr.org/2017/633).
