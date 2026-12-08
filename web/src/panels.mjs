@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 import { formatUnits } from 'viem';
 import { assetsForNetwork } from './balances.mjs';
+import { CREATION_FEE_LABEL } from './chain.mjs';
 import { NETWORK } from './network.mjs';
 import { describeTransferAmount } from './transfer-request.mjs';
 import { icon } from './icons.mjs';
@@ -351,7 +352,6 @@ function portfolioDialog(s) {
   if (s.dialog === 'recovery') {
     title = 'Confirm vault recovery';
     const inputAttrs = 'autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"';
-    const networkFee = NETWORK.testnet ? NETWORK.name + ' ETH' : 'ETH';
     body = `<p>Re-enter your original inputs to check that they recover this vault.</p>
       <code class="pf-confirm-address">${escape(s.address)}</code>`;
     if (s.pending) {
@@ -362,7 +362,7 @@ function portfolioDialog(s) {
         <label class="pf-field"><span>Email salt <small>Optional</small></span><input name="recovery-email" type="text" inputmode="email" ${inputAttrs} aria-describedby="recovery-salt-hint"></label>
         <p id="recovery-salt-hint">Leave blank if you originally left it blank.</p>
         <div class="pf-recovery-roles"><p><strong>Anyone with these inputs can withdraw.</strong></p>
-          <p>The wallet you connect next only pays the 0.01 ${escape(networkFee)} creation fee and network gas.</p></div>
+          <p>Creating the vault publishes your ML-DSA public key onchain. The wallet you connect pays the ${escape(CREATION_FEE_LABEL)} fee and network gas.</p></div>
         <label class="pf-loss-ack"><input type="checkbox" name="loss-ack" required>
           <span>I understand that if I lose my passphrase or the email salt I used, I cannot recover my vault or its funds.</span></label>
         <div class="pf-action-row">${submit('Verify and choose wallet')}${s.dialogError ? button('Start over', 'start-over') : ''}</div></form>`;

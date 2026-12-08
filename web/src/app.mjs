@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 import { initWorkspace } from './workspace.mjs';
 import { NETWORK } from './network.mjs';
-import { checkedAddress } from './chain.mjs';
+import { checkedAddress, CREATION_FEE_LABEL } from './chain.mjs';
 import { icon } from './icons.mjs';
 import { ARGON2ID, ARGON2ID_MIB, SCRYPT, SCRYPT_MIB } from './recovery-profile.mjs';
 import { initKeyFlow } from './key-flow.mjs';
@@ -41,6 +41,7 @@ const workspace = initWorkspace({
 });
 const networkLabel = NETWORK.name + (NETWORK.testnet ? ' testnet' : '');
 for (const label of document.querySelectorAll('[data-network]')) label.textContent = networkLabel;
+$('guide-creation-fee').textContent = CREATION_FEE_LABEL;
 function notify(message) {
   const toast = $('toast');
   clearTimeout(notifyTimer);
@@ -61,7 +62,6 @@ function setUnlockTarget(address) {
   $('owner-intent').textContent = address
     ? `Enter the original passphrase for ${address.slice(0, 6)}…${address.slice(-4)} and the same email salt, if used.`
     : ownerIntent;
-  $('creation-hint').hidden = !!address;
 }
 function selectMethod(watch) {
   entryError();

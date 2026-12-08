@@ -62,7 +62,7 @@ A local Anvil Amsterdam replay used the same Sepolia ETH withdrawal instruction 
 
 | Operation | v0.9.1 | Prepared ML key |
 | :--- | ---: | ---: |
-| Create one vault | 5,515,030 gas | 13,393,975 gas |
+| Create one vault | 5,515,030 gas | 13,394,664 gas |
 | Withdraw ETH | 13,089,112 gas | 3,717,097 gas |
 | Withdrawal calldata | 12,132 bytes | 31,364 bytes |
 

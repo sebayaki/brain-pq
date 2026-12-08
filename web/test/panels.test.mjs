@@ -58,6 +58,7 @@ test('asks for fresh recovery inputs and explicit loss acknowledgement before wa
   assert.match(html, /type="checkbox" name="loss-ack" required/);
   assert.doesNotMatch(html, /name="loss-ack"[^>]*checked|class="wallet-picker"/);
   assert.match(html, /Anyone with these inputs can withdraw/);
+  assert.match(html, /publishes your ML-DSA public key onchain/);
   assert.match(html, /0.01 Sepolia ETH/);
   const pending = panelMarkup({ ...creating, pending: 'Checking your vault address…' });
   assert.doesNotMatch(pending, /data-form="recovery"/);

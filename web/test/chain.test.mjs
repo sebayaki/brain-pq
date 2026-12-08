@@ -260,6 +260,13 @@ test('checks official factory, provenance, nonce, commitments, simulation and wa
   assert.equal(calls.filter(([type]) => type === 'send').length, 1);
 });
 
+test('duplicate creation stops before preparing a key or contacting a wallet', async () => {
+  const { d, client, calls } = setup();
+  const commitments = { slhKeyHash: keys.slhKeyHash, mlKeyHash: keys.mlKeyHash };
+  await assert.rejects(createVault(client, null, commitments, d), /vault already exists/);
+  assert.deepEqual(calls, []);
+});
+
 test('creation requires the exact fee and expected factory event on a successful receipt', async () => {
   const { d, client, provider, predicted, calls } = setup();
   client.getCode = async ({ address }) => (address === predicted ? '0x' : '0x6010');
@@ -283,10 +290,10 @@ test('creation requires the exact fee and expected factory event on a successful
     blockNumber: 100n,
   });
   assert.equal(calls[1][1].value, '0x2386f26fc10000');
-  const [, submittedKey] = decodeAbiParameters(
-    [{ type: 'bytes32' }, { type: 'bytes' }], '0x' + calls[1][1].data.slice(10),
+  const submitted = decodeAbiParameters(
+    [{ type: 'bytes32' }, { type: 'bytes32' }, { type: 'bytes' }], '0x' + calls[1][1].data.slice(10),
   );
-  assert.equal(submittedKey, proofs.mlKey);
+  assert.deepEqual(submitted, [keys.slhKeyHash, keys.mlKeyHash, proofs.mlKey]);
   client.waitForTransactionReceipt = async () => ({ status: 'success', logs: [] });
   await assert.rejects(createVault(client, provider, keys, d), /expected vault/);
 });

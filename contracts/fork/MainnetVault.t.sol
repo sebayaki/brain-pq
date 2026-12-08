@@ -103,7 +103,7 @@ contract MainnetVaultTest is MainnetFork, PreparedKeyFixture {
         bytes32 slhHash = keccak256(slhKey);
         bytes32 mlHash = keccak256(mlKey);
         address predicted = factory.predictVault(slhHash, mlHash);
-        vault = factory.createVault{value: 0.01 ether}(slhHash, raw);
+        vault = factory.createVault{value: 0.01 ether}(slhHash, mlHash, raw);
         require(address(vault) == predicted && predicted.code.length > 0, "Unexpected vault");
         require(factory.TREASURY().balance == treasuryBefore + 0.01 ether, "Wrong fee");
     }

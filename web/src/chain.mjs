@@ -10,6 +10,7 @@ import {
   encodeAbiParameters,
   encodeFunctionData,
   fallback,
+  formatEther,
   getAddress,
   getCreate2Address,
   hashTypedData,
@@ -35,6 +36,10 @@ if (deployment && deployment.chainId !== NETWORK.id) {
 }
 export const OFFICIAL_DEPLOYMENT = deployment;
 export const CREATION_FEE = 10_000_000_000_000_000n;
+const feeCurrency = NETWORK.testnet
+  ? `${NETWORK.name} ${NETWORK.nativeCurrency.symbol}`
+  : NETWORK.nativeCurrency.symbol;
+export const CREATION_FEE_LABEL = `${formatEther(CREATION_FEE)} ${feeCurrency}`;
 export const TREASURY = '0x504326f3Dc9b4dE9191D34144b5280Cf4Eb8EC97';
 const GAS_CAP = 16_777_216n;
 const fields = [
@@ -49,7 +54,7 @@ const factoryAbi = parseAbi([
   'function slhVerifier() view returns (address)',
   'function mlVerifier() view returns (address)',
   'function predictVault(bytes32,bytes32) view returns (address)',
-  'function createVault(bytes32,bytes) payable returns (address)',
+  'function createVault(bytes32,bytes32,bytes) payable returns (address)',
   'event VaultCreated(address indexed vault,bytes32 indexed slhKeyHash,bytes32 indexed mlKeyHash)',
 ]);
 const vaultAbi = parseAbi([
@@ -291,13 +296,13 @@ export async function createVault(
 ) {
   const d = await verifyFactory(client, deployment);
   const args = commitments(keys);
-  const rawMLKey = hex(keys.mlKey, 1312, 'ML public key');
-  if (mlKeyCommitment(rawMLKey) !== args[1]) throw new Error('The ML public key and commitment differ.');
   const address = await checkedPrediction(client, keys, d);
   const code = await client.getCode({ address });
   if (code && code !== '0x') throw new Error('This vault already exists. Open it instead.');
+  const rawMLKey = hex(keys.mlKey, 1312, 'ML public key');
+  if (mlKeyCommitment(rawMLKey) !== args[1]) throw new Error('The ML public key and commitment differ.');
   const payer = await gasPayer(provider, d.chainId, wallet);
-  const data = encodeFunctionData({ abi: factoryAbi, functionName: 'createVault', args: [args[0], rawMLKey] });
+  const data = encodeFunctionData({ abi: factoryAbi, functionName: 'createVault', args: [...args, rawMLKey] });
   const hash = await send(
     client,
     provider,

@@ -27,12 +27,16 @@ contract BrainPQFactory {
     }
 
     /// @notice Anyone may sponsor creation. The ordered key commitments bind the address and spending authority.
-    function createVault(bytes32 slhKeyHash, bytes calldata mlPublicKey) external payable returns (BrainPQVault vault) {
+    function createVault(bytes32 slhKeyHash, bytes32 mlKeyHash, bytes calldata mlPublicKey)
+        external
+        payable
+        returns (BrainPQVault vault)
+    {
         if (msg.value != CREATION_FEE) revert IncorrectCreationFee();
-        if (slhKeyHash == bytes32(0)) revert BrainPQVault.InvalidKeyCommitment();
-        bytes32 mlKeyHash = keccak256(MLDSAKey.prepare(mlPublicKey));
+        if (slhKeyHash == bytes32(0) || mlKeyHash == bytes32(0)) revert BrainPQVault.InvalidKeyCommitment();
         address predicted = predictVault(slhKeyHash, mlKeyHash);
         if (predicted.code.length != 0) revert VaultAlreadyExists(predicted);
+        if (keccak256(MLDSAKey.prepare(mlPublicKey)) != mlKeyHash) revert BrainPQVault.InvalidKeyCommitment();
         vault = new BrainPQVault{salt: bytes32(0)}(slhVerifier, mlVerifier, slhKeyHash, mlKeyHash);
         emit VaultCreated(address(vault), slhKeyHash, mlKeyHash);
         (bool paid,) = TREASURY.call{value: CREATION_FEE}("");

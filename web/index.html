@@ -86,7 +86,7 @@
           </div></div>
           <p class="input-note" id="email-hint">If you add an email salt, you’ll need the same one to unlock your vault.</p>
           <button class="primary continue" type="submit" id="derive"><span id="derive-label">Create or find a vault</span> <i data-icon="arrow"></i></button>
-          <p class="privacy"><i data-icon="lock"></i><span>Keys stay on this device. <span id="creation-hint">Confirm creation later in your wallet.</span></span></p>
+          <p class="privacy"><i data-icon="lock"></i><span>Your private keys stay in this tab’s memory until you lock the vault or close the tab.</span></p>
           <section class="resistance" id="resistance" aria-labelledby="resistance-title">
             <header class="resistance-head">
               <h3 id="resistance-title">Passphrase resistance</h3>
@@ -153,7 +153,11 @@
     <section><h3>Two signatures for every withdrawal</h3><p>SLH-DSA signs using a hash tree. ML-DSA signs using a lattice. The vault checks both signatures against the same recipient, asset and amount.</p></section>
     <section><h3>Watch a vault</h3><p>Choose <strong>Watch vault</strong> and enter a BrainPQ vault address on <span data-network></span>. The app verifies the vault before looking up its holdings through public network services. Verified vaults are saved on this device. To send an asset, unlock the vault with your original passphrase and email salt, if used.</p></section>
     <section><h3>Send an asset</h3><p>Choose <strong>Send</strong> beside a holding and review the recipient and amount. <strong>Sign transfer</strong> signs on this device. Then choose <strong>Submit with wallet</strong> to send the transfer to the network.</p></section>
-    <section><h3>Network and fees</h3><p>This build uses <span data-network></span>. BrainPQ charges no deposit or withdrawal fee. The contracts have not been independently audited.</p></section>
+    <section><h3>Vault creation fee</h3>
+      <p>Any wallet can pay the one-time <strong id="guide-creation-fee"></strong> fee to create your vault. The fee goes to the BrainPQ treasury. The paying wallet also covers network gas.</p>
+      <p>BrainPQ charges no deposit or withdrawal fees. The wallet that submits each transaction pays its network gas.</p>
+      <p>This build uses <span data-network></span>. The contracts have not been independently audited.</p>
+    </section>
     <details><summary>Licenses and notices</summary><pre class="license-notes">{{NOTICES}}</pre></details>
   </div>
 </dialog>
