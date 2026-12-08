@@ -293,7 +293,8 @@ export async function createVault(
   const payer = await gasPayer(provider, d.chainId, wallet);
   const data = encodeFunctionData({ abi: factoryAbi, functionName: 'createVault', args: [...args, rawMLKey] });
   const hash = await send(client, provider, payer, d.factory, data, d.chainId, wallet.signal);
-  const receipt = await client.waitForTransactionReceipt({ hash });
+  wallet.onSubmitted?.(hash);
+  const receipt = await client.waitForTransactionReceipt({ hash, signal: wallet.signal });
   const created = receipt.logs.some((log) => {
     if (getAddress(log.address) !== getAddress(d.factory)) return false;
     try {

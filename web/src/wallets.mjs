@@ -129,6 +129,28 @@ function walletCode(error) {
 }
 export const walletErrorMessage = (error) => walletMessages.get(walletCode(error)) || '';
 
+// Announce only interactive requests, exactly when the selected provider receives them.
+export function withWalletStatus(wallet, network, onStatus) {
+  const messages = {
+    eth_requestAccounts: `Connect your account in ${wallet.name}…`,
+    wallet_switchEthereumChain: `Switch to ${network} in ${wallet.name}…`,
+    wallet_addEthereumChain: `Add ${network} in ${wallet.name}…`,
+    eth_sendTransaction: `Approve the transaction in ${wallet.name}…`,
+  };
+  return {
+    async request(args) {
+      if (messages[args.method]) onStatus(messages[args.method]);
+      try {
+        return await wallet.provider.request(args);
+      } catch (error) {
+        const message = walletErrorMessage(error);
+        if (message) throw new Error(message, { cause: error });
+        throw error;
+      }
+    },
+  };
+}
+
 export async function connectWallet(provider) {
   const accounts = await provider.request({ method: 'eth_requestAccounts' });
   if (

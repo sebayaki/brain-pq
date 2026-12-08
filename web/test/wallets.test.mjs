@@ -6,6 +6,7 @@ import {
   connectWallet,
   ensureWalletNetwork,
   walletErrorMessage,
+  withWalletStatus,
 } from '../src/wallets.mjs';
 import { CHAIN_HEX, NETWORK } from '../src/network.mjs';
 import { walletPickerMarkup } from '../src/wallet-picker.mjs';
@@ -120,6 +121,24 @@ test('requests only account access on the selected provider and propagates walle
   );
   await assert.rejects(connectWallet({ request: async () => [] }), /Unlock your wallet/);
   discovery.destroy();
+});
+
+test('shows a wallet prompt only when its interactive request starts', async () => {
+  const events = [];
+  const provider = withWalletStatus({
+    name: 'Test Wallet',
+    provider: { request: async ({ method }) => { events.push(method); } },
+  }, 'Sepolia', (message) => events.push(message));
+  for (const method of ['eth_chainId', 'eth_requestAccounts', 'wallet_addEthereumChain',
+    'wallet_switchEthereumChain', 'eth_accounts', 'eth_sendTransaction']) {
+    await provider.request({ method });
+  }
+  assert.deepEqual(events, [
+    'eth_chainId', 'Connect your account in Test Wallet…', 'eth_requestAccounts',
+    'Add Sepolia in Test Wallet…', 'wallet_addEthereumChain',
+    'Switch to Sepolia in Test Wallet…', 'wallet_switchEthereumChain', 'eth_accounts',
+    'Approve the transaction in Test Wallet…', 'eth_sendTransaction',
+  ]);
 });
 
 test('switches to the release network only when needed and rechecks after adding a missing chain', async () => {
