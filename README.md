@@ -8,10 +8,9 @@ An EVM vault you recover from a passphrase. **Every withdrawal requires two post
 
 </div>
 
-<p align="center">
-  <img src="web/assets/readme-derivation.svg" width="388" alt="On your device, a passphrase and optional email salt pass through scrypt (512 MiB) and Argon2id (352 MiB). HKDF-SHA-256 derives a seed for each signing key.">
-  <img src="web/assets/readme-flow.svg" width="388" alt="The hash-based SLH-DSA key and the lattice-based ML-DSA key sign the same withdrawal. The vault requires both signatures.">
-</p>
+https://github.com/user-attachments/assets/8eb68981-dc83-4710-b86e-07048764a4ef
+
+[Download the demo (MP4, 48 seconds)](demo.mp4?raw=true)
 
 **Unaudited research preview. Use at your own risk.** Review the code and verify the deployment before depositing.
 
@@ -24,6 +23,11 @@ An EVM vault you recover from a passphrase. **Every withdrawal requires two post
 **Check before depositing.** Original CryptoPunks and other NFTs with custom transfer methods can get stuck permanently. So can tokens whose `transfer` returns `false`. That return value reverts the withdrawal, including any balance change. [Vault withdrawal logic](contracts/src/BrainPQVault.sol)
 
 ## Security model
+
+<p align="center">
+  <img src="web/assets/readme-derivation.svg" width="388" alt="On your device, a passphrase and optional email salt pass through scrypt (512 MiB) and Argon2id (352 MiB). HKDF-SHA-256 derives a seed for each signing key.">
+  <img src="web/assets/readme-flow.svg" width="388" alt="The hash-based SLH-DSA key and the lattice-based ML-DSA key sign the same withdrawal. The vault requires both signatures.">
+</p>
 
 ### Two signatures per withdrawal
 
