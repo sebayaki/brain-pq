@@ -46,7 +46,7 @@ export function initResistance(form) {
 
   function unavailable() {
     stop();
-    settle({ level: 0, verdict: 'Estimate unavailable', advice: 'Use independently generated words or a password manager.' });
+    settle({ level: 0, verdict: 'Estimate unavailable', advice: 'Choose a longer passphrase by adding more independently generated words.' });
   }
 
   function estimate(delay) {
