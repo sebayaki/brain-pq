@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 import { keccak256 } from 'viem';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';

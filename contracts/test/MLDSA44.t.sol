@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 pragma solidity 0.8.39;
 
 import {MLDSA44} from "../src/MLDSA44.sol";

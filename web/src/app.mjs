@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 import { initWorkspace } from './workspace.mjs';
 import { NETWORK } from './network.mjs';
-import { checkedAddress, CREATION_FEE_LABEL } from './chain.mjs';
+import { checkedAddress } from './chain.mjs';
 import { icon } from './icons.mjs';
 import { ARGON2ID, ARGON2ID_MIB, SCRYPT, SCRYPT_MIB } from './recovery-profile.mjs';
 import { initKeyFlow } from './key-flow.mjs';
@@ -41,7 +41,6 @@ const workspace = initWorkspace({
 });
 const networkLabel = NETWORK.name + (NETWORK.testnet ? ' testnet' : '');
 for (const label of document.querySelectorAll('[data-network]')) label.textContent = networkLabel;
-$('guide-creation-fee').textContent = CREATION_FEE_LABEL;
 function notify(message) {
   const toast = $('toast');
   clearTimeout(notifyTimer);
@@ -305,9 +304,18 @@ for (const dialog of document.querySelectorAll('.info-dialog')) {
       dialog.close();
   });
 }
+$('donate').addEventListener('close', () => { $('donation-status').textContent = ''; });
+$('copy-recipient').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText($('donation-recipient').textContent);
+    $('donation-status').textContent = 'Recipient copied.';
+  } catch {
+    $('donation-status').textContent = 'Select and copy the name above.';
+  }
+});
 document.addEventListener('click', (e) => {
   const action = e.target.closest('[data-action]')?.dataset.action;
-  if (action === 'guide' || action === 'terms') $(action).showModal();
+  if (action === 'guide' || action === 'terms' || action === 'donate') $(action).showModal();
   if (action === 'download') {
     // Rebuild only from immutable distribution assets. Never serialize a live form or signing state.
     const template = new TextDecoder().decode(

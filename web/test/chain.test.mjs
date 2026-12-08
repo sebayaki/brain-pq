@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 import { mlKeyCommitment, prepareMLKey } from '../src/prepared-ml-key.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,9 +20,7 @@ import {
 } from 'viem';
 import { NETWORK, CHAIN_HEX } from '../src/network.mjs';
 import {
-  CREATION_FEE,
   NotBrainPQVaultError,
-  TREASURY,
   createVault,
   inspectVault,
   makeSignedWithdrawal,
@@ -135,8 +133,6 @@ function setup(pair = keys, chainId = NETWORK.id) {
   };
   const predicted = predictVault(pair, d);
   const values = {
-    CREATION_FEE,
-    TREASURY,
     slhVerifier: d.slhVerifier,
     mlVerifier: d.mlVerifier,
     predictVault: predicted,
@@ -274,7 +270,7 @@ test('duplicate creation stops before preparing a key or contacting a wallet', a
   assert.deepEqual(calls, []);
 });
 
-test('creation requires the exact fee and expected factory event on a successful receipt', async () => {
+test('creation sends zero ETH and requires the expected factory event on a successful receipt', async () => {
   const { d, client, provider, predicted, calls } = setup();
   client.getCode = async ({ address }) => (address === predicted ? '0x' : '0x6010');
   const event = parseAbiItem(
@@ -296,7 +292,8 @@ test('creation requires the exact fee and expected factory event on a successful
     hash: txHash,
     blockNumber: 100n,
   });
-  assert.equal(calls[1][1].value, '0x2386f26fc10000');
+  assert.equal(calls[0][1].value, 0n);
+  assert.equal(calls[1][1].value, '0x0');
   const submitted = decodeAbiParameters(
     [{ type: 'bytes32' }, { type: 'bytes32' }, { type: 'bytes' }], '0x' + calls[1][1].data.slice(10),
   );

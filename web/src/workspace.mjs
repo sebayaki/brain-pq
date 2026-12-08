@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 import { mlKeyCommitment } from './prepared-ml-key.mjs';
 import { formatUnits, keccak256 } from 'viem';
 import {

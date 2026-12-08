@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 import { getAddress, zeroAddress } from 'viem';
 import { CHAIN_HEX, NETWORK, RPC_URLS } from './network.mjs';
 

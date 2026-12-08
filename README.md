@@ -13,13 +13,13 @@ An Ethereum vault you recover from a passphrase. **Every withdrawal requires two
   <img src="web/assets/readme-flow.svg" width="388" alt="The hash-based SLH-DSA key and the lattice-based ML-DSA key sign the same withdrawal. The vault requires both signatures.">
 </p>
 
-**Sepolia research preview.** BrainPQ’s contracts are unaudited. Use test assets only.
+**Sepolia research preview. Use at your own risk.** BrainPQ’s contracts are unaudited. Review the client and contract code and verify the deployment before use. Use test assets only.
 
 ## Using a vault
 
-1. **Create or find a vault.** Enter a passphrase and optional email salt. The client derives both keys and predicts the vault address on your device. Before creating a vault, re-enter the inputs to verify that they recover the same address and acknowledge that lost inputs cannot be reset. Anyone can pay the **0.01 Sepolia ETH** creation fee plus gas. Paying for deployment grants no withdrawal rights.
+1. **Create or find a vault.** Enter a passphrase and optional email salt. The client derives both keys and predicts the vault address on your device. Before creating a vault, re-enter the inputs to verify that they recover the same address and acknowledge that lost inputs cannot be reset. Any wallet can create the vault for the cost of network gas. Withdrawals require both signatures, even from the wallet that created it.
 2. **Receive or watch.** After creation is confirmed, send ETH, ERC-20 tokens, ERC-721 NFTs or ERC-1155 items to the vault address. **Watch vault** opens a verified vault's holdings with just its address.
-3. **Withdraw.** Unlock with the same inputs, choose **Send** on a holding and review the transfer. **Sign transfer** produces both signatures locally. **Submit with wallet** lets any Ethereum wallet broadcast and pay gas. BrainPQ charges no deposit or withdrawal fee.
+3. **Withdraw.** Unlock with the same inputs, choose **Send** on a holding and review the transfer. **Sign transfer** produces both signatures locally. **Submit with wallet** lets any Ethereum wallet broadcast and pay gas.
 
 ## Security model
 
@@ -63,7 +63,7 @@ A local Anvil Amsterdam replay used the same Sepolia ETH withdrawal instruction 
 
 | Operation | v0.9.1 | Prepared ML key |
 | :--- | ---: | ---: |
-| Create one vault | 5,515,030 gas | 13,394,664 gas |
+| Create one vault | 5,515,030 gas | 13,376,545 gas |
 | Withdraw ETH | 13,089,112 gas | 3,717,097 gas |
 | Withdrawal calldata | 12,132 bytes | 31,364 bytes |
 
@@ -96,6 +96,10 @@ Development releases use `0.x.y`. Increment the minor version for features, layo
 
 ## License
 
-The BUSL-1.1 additional use grant permits production use, including modified clients, for vaults created through the official mainnet factory with its creation fee paid. Each version converts to MIT four years after its first public distribution. [License and grant](LICENSE) · [MIT terms](LICENSE-MIT)
+BrainPQ is distributed under the [MIT License](LICENSE).
 
 The Fireblocks ML-DSA kernels, helper runtime and adapted verifier use the upstream MIT license. [Vendored license](contracts/src/vendor/fireblocks/LICENSE) · [Pinned source](https://github.com/fireblocks-labs/evm-ml-dsa-verifier/tree/cca262b537a5ac2ee55efb427e5c61de0308e566)
+
+## Support BrainPQ
+
+If BrainPQ has been useful to you, you can donate ETH on Ethereum mainnet to **sebayaki.eth**. [Verify the recipient on ENS](https://app.ens.domains/sebayaki.eth)

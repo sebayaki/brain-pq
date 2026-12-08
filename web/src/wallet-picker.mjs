@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 import { icon } from './icons.mjs';
 import { NETWORK } from './network.mjs';
 

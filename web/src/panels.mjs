@@ -1,7 +1,6 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 import { formatUnits } from 'viem';
 import { assetsForNetwork } from './balances.mjs';
-import { CREATION_FEE_LABEL } from './chain.mjs';
 import { NETWORK } from './network.mjs';
 import { describeTransferAmount } from './transfer-request.mjs';
 import { icon } from './icons.mjs';
@@ -178,7 +177,7 @@ function identity(s) {
         ${address}${primary}${creationLink}
       </div>
       <dl class="pf-creation-roles">
-        <div><dt>${glyph('wallet', 21)}Who can create it?</dt><dd>Any Ethereum wallet can pay for setup. Paying gives it no withdrawal rights.</dd></div>
+        <div><dt>${glyph('wallet', 21)}Who can create it?</dt><dd>Any Ethereum wallet can pay the network gas. Only your two keys can authorize withdrawals.</dd></div>
         <div><dt>${glyph('key', 21)}How do I recover it?</dt><dd>Use your original passphrase and the same email salt, if you added one, to restore both keys.</dd></div>
       </dl>
     </section>`;
@@ -362,7 +361,7 @@ function portfolioDialog(s) {
         <label class="pf-field"><span>Email salt <small>Optional</small></span><input name="recovery-email" type="text" inputmode="email" ${inputAttrs} aria-describedby="recovery-salt-hint"></label>
         <p id="recovery-salt-hint">Leave blank if you originally left it blank.</p>
         <div class="pf-recovery-roles"><p><strong>Anyone with these inputs can withdraw.</strong></p>
-          <p>Creating the vault publishes your ML-DSA public key onchain. The wallet you connect pays the ${escape(CREATION_FEE_LABEL)} fee and network gas.</p></div>
+          <p>Creating the vault publishes your ML-DSA public key onchain. The wallet you connect pays only network gas.</p></div>
         <label class="pf-loss-ack"><input type="checkbox" name="loss-ack" required>
           <span>I understand that if I lose my passphrase or the email salt I used, I cannot recover my vault or its funds.</span></label>
         <div class="pf-action-row">${submit('Verify and choose wallet')}${s.dialogError ? button('Start over', 'start-over') : ''}</div></form>`;

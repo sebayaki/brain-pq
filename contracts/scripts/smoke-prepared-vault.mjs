@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 // Run against a disposable Anvil instance on loopback. All signing seeds are public test vectors.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -51,6 +51,7 @@ const mlKey = bytesToHex(ml.publicKey);
 const keys = { slhKey, mlKey, slhKeyHash: keccak256(slhKey), mlKeyHash: mlKeyCommitment(mlKey) };
 const vault = await createVault(client, provider, keys, manifest);
 const creation = await client.getTransactionReceipt({ hash: vault.hash });
+assert.equal((await client.getTransaction({ hash: vault.hash })).value, 0n);
 console.log('Vault creation gas', creation.gasUsed.toString());
 
 const deposit = await wallet.sendTransaction({ account, to: vault.address, value: 2n });

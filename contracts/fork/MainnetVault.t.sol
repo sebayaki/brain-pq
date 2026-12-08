@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 pragma solidity 0.8.39;
 
 import {PreparedKeyFixture} from "../test/fixtures/PreparedKeyFixture.sol";
@@ -99,13 +99,11 @@ contract MainnetVaultTest is MainnetFork, PreparedKeyFixture {
         bytes memory raw = wireKey();
         mlKey = this.prepare(raw);
         BrainPQFactory factory = new BrainPQFactory(slh, ml);
-        uint256 treasuryBefore = factory.TREASURY().balance;
         bytes32 slhHash = keccak256(slhKey);
         bytes32 mlHash = keccak256(mlKey);
         address predicted = factory.predictVault(slhHash, mlHash);
-        vault = factory.createVault{value: 0.01 ether}(slhHash, mlHash, raw);
+        vault = factory.createVault(slhHash, mlHash, raw);
         require(address(vault) == predicted && predicted.code.length > 0, "Unexpected vault");
-        require(factory.TREASURY().balance == treasuryBefore + 0.01 ether, "Wrong fee");
     }
 
     function testMainnetETHWithdrawal() public {

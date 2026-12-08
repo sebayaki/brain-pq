@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { panelMarkup } from '../src/panels.mjs';
@@ -59,7 +59,7 @@ test('asks for fresh recovery inputs and explicit loss acknowledgement before wa
   assert.doesNotMatch(html, /name="loss-ack"[^>]*checked|class="wallet-picker"/);
   assert.match(html, /Anyone with these inputs can withdraw/);
   assert.match(html, /publishes your ML-DSA public key onchain/);
-  assert.match(html, /0.01 Sepolia ETH/);
+  assert.match(html, /pays only network gas/);
   const pending = panelMarkup({ ...creating, pending: 'Checking your vault address…' });
   assert.doesNotMatch(pending, /data-form="recovery"/);
   assert.match(pending, /data-action="close-dialog"/);

@@ -1,9 +1,9 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getAddress, keccak256 } from 'viem';
 import { MAINNET_ASSETS } from '../src/balances.mjs';
-import { CREATION_FEE, TREASURY, predictVault, withdrawalDigest } from '../src/chain.mjs';
+import { predictVault, withdrawalDigest } from '../src/chain.mjs';
 import {
   authorizeTransferRequest,
   describeTransferAmount,
@@ -33,8 +33,6 @@ const usdc = { ...MAINNET_ASSETS[1], balance: 10n ** 10n };
 
 function client(nonce = 7n) {
   const values = {
-    CREATION_FEE,
-    TREASURY,
     nonce,
     ...keys,
     predictVault: vault,

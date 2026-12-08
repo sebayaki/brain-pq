@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -12,7 +12,6 @@ import {
   getCreate2Address,
   http,
   keccak256,
-  parseEther,
   toHex,
   zeroHash,
 } from 'viem';
@@ -74,17 +73,13 @@ export async function verifySepoliaDeployment(client, hashes) {
       blockNumber: f.block,
     });
   const commitments = [toHex(1n, { size: 32 }), toHex(2n, { size: 32 })];
-  const [slhAddress, mlAddress, fee, treasury, predicted] = await Promise.all([
+  const [slhAddress, mlAddress, predicted] = await Promise.all([
     read('slhVerifier'),
     read('mlVerifier'),
-    read('CREATION_FEE'),
-    read('TREASURY'),
     read('predictVault', commitments),
   ]);
   assert.equal(getAddress(slhAddress), slh.address);
   assert.equal(getAddress(mlAddress), ml.address);
-  assert.equal(fee, parseEther('0.01'));
-  assert.equal(getAddress(treasury), '0x504326f3Dc9b4dE9191D34144b5280Cf4Eb8EC97');
   const vaultCreationCode = vaultBuild.bytecode.object;
   const args = encodeAbiParameters(
     [{ type: 'address' }, { type: 'address' }, { type: 'bytes32' }, { type: 'bytes32' }],

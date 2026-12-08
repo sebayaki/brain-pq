@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 export function initResistance(form) {
   const panel = form.querySelector('#resistance');
   const byId = (id) => panel.querySelector('#' + id);

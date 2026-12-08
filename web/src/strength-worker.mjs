@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 import { estimateInput } from './strength.mjs';
 
 self.onmessage = ({ data: { id, pass, email, privateEmail } }) => {

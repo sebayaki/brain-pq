@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 import { mlKeyCommitment } from './prepared-ml-key.mjs';
 import { ARGON2ID, ARGON2ID_MIB, SCRYPT, SCRYPT_MIB } from './recovery-profile.mjs';
 import { scryptAsync } from '@noble/hashes/scrypt.js';
