@@ -566,17 +566,15 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
       predicted &&
       predicted !== checkedAddress(expectedAddress)
     );
-    draw();
     if (
       predicted &&
       !session.mismatch &&
       location.protocol !== 'file:' &&
       navigator.onLine !== false
-    )
-    {
+    ) {
       void check();
       if (search) void findNetworks(session);
-    }
+    } else draw();
   }
   function openWatch(input, search = true) {
     const address = checkedAddress(input.trim());

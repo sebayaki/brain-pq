@@ -124,8 +124,9 @@ function watchLookup(s) {
     </div></div>`;
 }
 
-function identity(s) {
+function identity(s, locating) {
   const owner = s.mode === 'owner';
+  const readyToCreate = owner && s.absent && !locating && !s.verified && !s.loading && !s.connectionError;
   const title = s.mismatch
     ? 'These keys belong to a different vault'
     : !s.address
@@ -134,34 +135,31 @@ function identity(s) {
         ? 'Watched vault'
         : s.verified
           ? 'Your vault'
-          : s.absent
+          : readyToCreate
             ? 'Create your vault'
             : 'Find your vault';
-  const chooser = () => networkPicker(s.network, s.foundChains, !!(s.pending || s.switching));
+  const chooser = locating ? '' : networkPicker(s.network, s.foundChains, !!(s.pending || s.switching));
   const heading = workspaceHeading(
     title,
-    (s.verified || s.mismatch ? chooser() : '') + (!owner ? button('Watchlist', 'open-watch', { mark: 'bookmarks' }) : '') +
+    (readyToCreate ? '' : chooser) + (!owner ? button('Watchlist', 'open-watch', { mark: 'bookmarks' }) : '') +
       button(owner ? 'Lock & close' : 'Close', 'exit', { mark: owner ? 'lock' : 'close' }),
   );
   if (s.mismatch)
     return heading + `<p class="pf-intro">Enter the original passphrase and email salt you used for the vault you chose.</p>
       ${button('Try again', 'retry-unlock', { style: 'solid', mark: 'key' })}`;
-  if (!s.address)
-    return heading + chooser();
+  if (!s.address) return heading;
+  if (locating) {
+    const status = s.checkingVerification ? `Checking for your vault on ${s.network.name}…` : 'Checking for your vault on other networks…';
+    return heading + `<section class="pf-account" aria-label="Vault lookup"><div class="pf-mode" role="status"><span class="pf-spinner" aria-hidden="true"></span>${escape(status)}</div></section>`;
+  }
   const native = s.rows?.find((a) => a.kind === 0);
   const amount = native?.balance != null ? balance(native) : null;
-  const info = s.checkingVerification
-    ? 'Checking vault…'
-    : s.verified
-      ? owner
-        ? 'Verified vault'
-        : 'Verified vault · Watch only'
-      : s.absent
-        ? 'Ready to create'
-        : 'Verification required';
+  const info = s.verified
+    ? (owner ? 'Verified vault' : 'Verified vault · Watch only')
+    : (readyToCreate ? 'Ready to create' : 'Verification required');
   const primary = s.walletOperation === 'create' ? walletStatus(s.pending) :
     owner && !s.verified
-      ? s.absent
+      ? readyToCreate
         ? button('Create vault', 'create', { style: 'light', mark: 'arrow' })
         : s.connectionError || s.loading
           ? ''
@@ -181,11 +179,11 @@ function identity(s) {
     ${s.absent ? '<p class="pf-before-deposit">Wait for vault creation to be confirmed here before depositing.</p>' : ''}
   </div>` : '';
   const creationLink = s.createHash ? txLink(s.createHash, s.network) : '';
-  if (owner && s.absent && !s.verified && !s.loading && !s.connectionError) {
+  if (readyToCreate) {
     return `${heading}<section class="pf-creation" aria-label="Vault creation">
       <div class="pf-creation-main">
         <span class="pf-creation-status">${s.walletOperation === 'create' ? 'Vault creation' : info}</span>
-        ${address}<div class="pf-chain-actions">${chooser()}${primary}</div>${creationLink}
+        ${address}<div class="pf-chain-actions">${chooser}${primary}</div>${creationLink}
       </div>
       <dl class="pf-creation-roles">
         <div><dt>${glyph('wallet', 21)}Who can create it?</dt><dd>Any wallet on ${escape(s.network.name)} can pay the network gas. Only your two keys can authorize withdrawals.</dd></div>
@@ -197,7 +195,7 @@ function identity(s) {
     ? '<p class="pf-summary-note">Connect to the network to check whether this vault exists.</p>'
     : '';
   return `${heading}<section class="pf-account" aria-label="Vault summary"><div class="pf-account-info"><span class="pf-mode">${glyph(s.verified ? 'verified' : owner ? 'key' : 'watch', 15)}${info}</span>
-    ${address}${hint}<div class="pf-chain-actions">${!s.verified ? chooser() : ''}${primary}</div>${creationLink}</div>${shelf}</section>`;
+    ${address}${hint}${primary}${creationLink}</div>${shelf}</section>`;
 }
 
 function emptyPortfolio(s) {
@@ -410,22 +408,27 @@ function portfolioDialog(s) {
   return `<dialog data-dialog="${s.dialog}" class="portfolio-dialog" aria-labelledby="portfolio-dialog-title"><header><h2 id="portfolio-dialog-title">${title}</h2><button class="pf-close" aria-label="Close dialog" data-action="close-dialog" type="button">${glyph('close')}</button></header>
     ${body}<p class="pf-dialog-status" role="${s.dialogError ? 'alert' : 'status'}" ${s.dialogError || (s.pending && s.dialog !== 'recovery') ? '' : 'hidden'}>${escape(s.dialogError || s.pending)}</p></dialog>`;
 }
-function foundNetworks(s) {
-  if (!s.scanning && !s.foundChains?.length && !s.scanErrors) return '';
+function foundNetworks(s, locating = false) {
+  const incomplete = s.scanErrors && !s.scanning;
+  const status = s.scanning && !locating ? 'Checking other networks…' : incomplete ? 'Some networks could not be checked.' : '';
+  if (!status && !s.foundChains?.length) return '';
   const buttons = (s.foundChains ?? []).map(id => {
     const n = networkFor(id);
     return `<button type="button" class="chain-found" data-chain-id="${id}" aria-pressed="${id === s.network.id}" ${s.pending || s.switching ? 'disabled' : ''}>${networkTag(n)}</button>`;
   }).join('');
   return `<div class="pf-found-list">${buttons ? '<span>Vault found on</span>' + buttons : ''}
-    <span role="status">${s.scanning ? 'Checking other networks…' : s.scanErrors ? 'Some networks could not be checked.' : ''}</span>
-    ${s.scanErrors && !s.scanning ? button('Retry search', 'scan') : ''}</div>`;
+    ${status ? `<span role="status">${status}</span>` : ''}
+    ${incomplete ? button('Retry search', 'scan') : ''}</div>`;
 }
 export function panelMarkup(input) {
   const s = { network: DEFAULT_NETWORK, ...input };
   if (s.mode === 'watch' && !s.verified) return watchLookup(s);
   const inventory = !s.mismatch && s.verified;
-  const feedback = s.error || (!s.transferStep && !s.walletOperation && s.pending) || s.message || (!inventory && s.connectionError);
-  return `<div class="vault-workspace">${identity(s)}${foundNetworks(s)}
+  // While discovery is running, the first match can still open a vault on a different chain.
+  const locating = !inventory && !s.mismatch && (s.checkingVerification ||
+    (s.scanning && !s.userSelected && !s.dialog && !s.pending));
+  const feedback = s.error || (!s.transferStep && !s.walletOperation && s.pending) || s.message || (!inventory && !locating && s.connectionError);
+  return `<div class="vault-workspace">${identity(s, locating)}${foundNetworks(s, locating)}
     ${!s.dialog && feedback ? `<div class="pf-status" role="${s.error || s.connectionError ? 'alert' : 'status'}">${escape(feedback)}${s.connectionError && !inventory ? button('Retry', 'retry') : ''}</div>` : ''}
     ${transfer(s)}${inventory ? holdings(s) : ''}${fingerprints(s.mode === 'owner' ? s.keys : s.verified)}
     ${portfolioDialog(s)}</div>`;

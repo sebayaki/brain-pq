@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { initDonation } from './donation.mjs';
 import { initWorkspace } from './workspace.mjs';
-import { bindNetworkPickers, networkMark, networkPicker } from './network-picker.mjs';
+import { bindNetworkPickers, networkPicker } from './network-picker.mjs';
 import { checkedAddress } from './chain.mjs';
 import { icon } from './icons.mjs';
 import './key-derivation-progress.mjs';
@@ -42,9 +42,7 @@ const workspace = initWorkspace({
   },
 });
 function renderNetwork(network) {
-  const name = network.name + (network.testnet ? ' testnet' : '');
-  for (const label of document.querySelectorAll('[data-network]')) label.textContent = name;
-  $('network-mark').innerHTML = networkMark(network);
+  $('footer-network').textContent = network.name + (network.testnet ? ' testnet' : '');
   $('watch-network').innerHTML = networkPicker(network);
   $('saved').hidden = !workspace.hasSaved();
 }
