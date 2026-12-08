@@ -92,7 +92,14 @@ The client starts on Sepolia and remembers your network selection. Published dep
 
 ### Deploy to Sepolia or mainnet
 
-From the repository root, run `npm ci` and set `TEST_PRIVATE_KEY` in the untracked `.env`. Use `BRAINPQ_ENV_FILE` to select an existing file elsewhere. To use a different RPC, set the uppercase target name followed by `_RPC_URL`, such as `SEPOLIA_RPC_URL`. Run the command for the network you intend to deploy to.
+Run `npm ci` from the repository root. Save the deployer's private key and an Alchemy app key in `contracts/.env` (ignored by Git).
+
+```dotenv
+TEST_PRIVATE_KEY=
+ALCHEMY_API_KEY=
+```
+
+The deployment and receipt verification commands build the RPC URL from the network name and the same Alchemy key. Enable the networks you plan to use in your Alchemy app. The scripts load `contracts/.env` automatically. Set `BRAINPQ_ENV_FILE` if you keep these values in a different file. Run one command per network. [Alchemy network endpoints](https://www.alchemy.com/docs/reference/node-supported-chains)
 
 ```sh
 npm run deploy -- ethereum

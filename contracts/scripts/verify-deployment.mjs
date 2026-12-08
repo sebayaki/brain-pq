@@ -18,15 +18,31 @@ import {
 import { networkFor } from '../../web/src/network.mjs';
 import plan from './mainnet-create2.json' with { type: 'json' };
 
+const alchemyNetworks = {
+  ethereum: 'eth-mainnet',
+  base: 'base-mainnet',
+  arbitrum: 'arb-mainnet',
+  optimism: 'opt-mainnet',
+  bnb: 'bnb-mainnet',
+  robinhood: 'robinhood-mainnet',
+  polygon: 'polygon-mainnet',
+  avalanche: 'avax-mainnet',
+  arc: 'arc-mainnet',
+  sepolia: 'eth-sepolia',
+};
+
 export function deploymentSettings(network) {
   const envFile = process.env.BRAINPQ_ENV_FILE;
   try {
-    process.loadEnvFile(envFile || new URL('../../.env', import.meta.url));
+    process.loadEnvFile(envFile || new URL('../.env', import.meta.url));
   } catch (error) {
     if (envFile || error.code !== 'ENOENT') throw error;
   }
-  const url = process.env[network.key.toUpperCase() + '_RPC_URL'] || network.rpcUrls.default.http[0];
-  return { chain: network, transport: http(url) };
+  const key = process.env.ALCHEMY_API_KEY?.trim();
+  assert.ok(key, 'Set ALCHEMY_API_KEY in contracts/.env or the environment.');
+  const slug = alchemyNetworks[network.key];
+  assert.ok(slug, 'No Alchemy endpoint configured for ' + network.name);
+  return { chain: network, transport: http(`https://${slug}.g.alchemy.com/v2/${encodeURIComponent(key)}`) };
 }
 
 async function artifact(name) {
