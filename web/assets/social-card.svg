@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title description">
+  <title id="title">BrainPQ — One vault. Two PQ signatures.</title>
+  <desc id="description">A mint fingerprint engraving and a lilac lattice form two halves of the BrainPQ mark around a single keyhole.</desc>
+  <defs>
+    <linearGradient id="paper" x2=".9" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#173e33"/><stop offset=".6" stop-color="#0e3029"/><stop offset="1" stop-color="#102c26"/>
+    </linearGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#426453" stop-opacity=".7"/><stop offset="1" stop-color="#426453" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="mint" x2=".85" y2="1">
+      <stop stop-color="#f1f2cd"/><stop offset=".45" stop-color="#b9d8ae"/><stop offset="1" stop-color="#7aaf96"/>
+    </linearGradient>
+    <linearGradient id="lilac" x1="0" y1=".05" x2=".8" y2="1">
+      <stop stop-color="#e9dded"/><stop offset=".48" stop-color="#c9bfdc"/><stop offset="1" stop-color="#9f99c7"/>
+    </linearGradient>
+    <path id="left-lobe" d="M22.8 8.7C22.8 5.6 20.3 3.4 17.5 3.4c-4.5 0-7.8 3.2-8.3 7.1-4.3.7-7.1 4.4-7.1 8.4 0 2 .7 3.8 1.8 5.3C2.7 25.9 2 28 2 30.1c0 5.6 4.3 9.9 9.4 10.2 1.5 3.1 4.2 4.4 7.1 4.4 2.7 0 4.3-1.8 4.3-4.7v-3.8h-5.3l2.4-9.6a6.5 6.5 0 0 1 2.9-11.3z"/>
+    <path id="right-lobe" d="M25.2 8.7c0-3.1 2.5-5.3 5.3-5.3 4.5 0 7.8 3.2 8.3 7.1 4.3.7 7.1 4.4 7.1 8.4 0 2-.7 3.8-1.8 5.3 1.2 1.7 1.9 3.8 1.9 5.9 0 5.6-4.3 9.9-9.4 10.2-1.5 3.1-4.2 4.4-7.1 4.4-2.7 0-4.3-1.8-4.3-4.7v-3.8h5.3l-2.4-9.6a6.5 6.5 0 0 0-2.9-11.3z"/>
+    <clipPath id="left-plate"><use href="#left-lobe"/></clipPath>
+    <clipPath id="right-plate"><use href="#right-lobe"/></clipPath>
+    <!-- Nested contours are offset about a common center, like a fingerprint. -->
+    <path id="contour" d="M-1-11C3-13 8-10 9-6c1 4 5 6 5 10 0 5-5 8-10 8-4 0-6-2-10-1-5 1-9-2-10-7-1-5 3-9 7-11 4-2 5-3 8-4Z"/>
+    <g id="contours" fill="none" stroke="#275e4e">
+      <use href="#contour" transform="scale(0.050)" stroke-width="3.400"/>
+      <use href="#contour" transform="scale(0.101)" stroke-width="1.079"/>
+      <use href="#contour" transform="scale(0.152)" stroke-width="0.717"/>
+      <use href="#contour" transform="scale(0.203)" stroke-width="0.537"/>
+      <use href="#contour" transform="scale(0.254)" stroke-width="0.429"/>
+      <use href="#contour" transform="scale(0.305)" stroke-width="0.357"/>
+      <use href="#contour" transform="scale(0.356)" stroke-width="0.478"/>
+      <use href="#contour" transform="scale(0.407)" stroke-width="0.268"/>
+      <use href="#contour" transform="scale(0.458)" stroke-width="0.238"/>
+      <use href="#contour" transform="scale(0.509)" stroke-width="0.214"/>
+      <use href="#contour" transform="scale(0.560)" stroke-width="0.195"/>
+      <use href="#contour" transform="scale(0.611)" stroke-width="0.178"/>
+      <use href="#contour" transform="scale(0.662)" stroke-width="0.257"/>
+      <use href="#contour" transform="scale(0.713)" stroke-width="0.153"/>
+      <use href="#contour" transform="scale(0.764)" stroke-width="0.143"/>
+      <use href="#contour" transform="scale(0.815)" stroke-width="0.134"/>
+      <use href="#contour" transform="scale(0.866)" stroke-width="0.126"/>
+      <use href="#contour" transform="scale(0.917)" stroke-width="0.119"/>
+      <use href="#contour" transform="scale(0.968)" stroke-width="0.176"/>
+      <use href="#contour" transform="scale(1.019)" stroke-width="0.107"/>
+      <use href="#contour" transform="scale(1.070)" stroke-width="0.102"/>
+      <use href="#contour" transform="scale(1.121)" stroke-width="0.097"/>
+      <use href="#contour" transform="scale(1.172)" stroke-width="0.093"/>
+      <use href="#contour" transform="scale(1.223)" stroke-width="0.089"/>
+      <use href="#contour" transform="scale(1.274)" stroke-width="0.133"/>
+      <use href="#contour" transform="scale(1.325)" stroke-width="0.082"/>
+      <use href="#contour" transform="scale(1.376)" stroke-width="0.079"/>
+      <use href="#contour" transform="scale(1.427)" stroke-width="0.076"/>
+      <use href="#contour" transform="scale(1.478)" stroke-width="0.074"/>
+      <use href="#contour" transform="scale(1.529)" stroke-width="0.071"/>
+      <use href="#contour" transform="scale(1.580)" stroke-width="0.108"/>
+      <use href="#contour" transform="scale(1.631)" stroke-width="0.067"/>
+      <use href="#contour" transform="scale(1.682)" stroke-width="0.065"/>
+      <use href="#contour" transform="scale(1.733)" stroke-width="0.063"/>
+      <use href="#contour" transform="scale(1.784)" stroke-width="0.061"/>
+      <use href="#contour" transform="scale(1.835)" stroke-width="0.059"/>
+      <use href="#contour" transform="scale(1.886)" stroke-width="0.090"/>
+      <use href="#contour" transform="scale(1.937)" stroke-width="0.056"/>
+      <use href="#contour" transform="scale(1.988)" stroke-width="0.055"/>
+      <use href="#contour" transform="scale(2.039)" stroke-width="0.053"/>
+      <use href="#contour" transform="scale(2.090)" stroke-width="0.052"/>
+      <use href="#contour" transform="scale(2.141)" stroke-width="0.051"/>
+      <use href="#contour" transform="scale(2.192)" stroke-width="0.078"/>
+      <use href="#contour" transform="scale(2.243)" stroke-width="0.049"/>
+    </g>
+    <pattern id="lattice" patternUnits="userSpaceOnUse" width="2.7" height="4.1" patternTransform="matrix(1 .12 -.18 1 0 0)">
+      <path d="m-1.35 2.05 2.7-4.1 2.7 4.1-2.7 4.1z M0 0l2.7 4.1M0 4.1 2.7 0" fill="none" stroke="#615d85" stroke-width=".15"/>
+      <path d="M0 0h2.7M0 4.1h2.7" stroke="#716e93" stroke-width=".08"/>
+      <path d="M1.35 1.82l.16.23-.16.23-.16-.23z" fill="#5e5c80"/>
+    </pattern>
+    <g id="register" fill="none" stroke="#9ebba1">
+      <path d="M-7 0H7M0-7V7" stroke-width="1.4"/>
+      <circle r="2" fill="#183c33" stroke-width="1"/>
+    </g>
+    <filter id="grain" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".76" numOctaves="2" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="630" fill="url(#paper)"/>
+  <ellipse cx="915" cy="265" rx="435" ry="380" fill="url(#halo)"/>
+  <rect width="1200" height="630" opacity=".035" filter="url(#grain)"/>
+
+  <g transform="translate(74 56) scale(.84)" fill="#c6deb6">
+    <use href="#left-lobe"/><use href="#right-lobe" fill="#e5edda"/>
+  </g>
+  <g font-family="'Instrument Sans', 'Helvetica Neue', Arial, sans-serif">
+    <text x="124" y="88" fill="#eff2df" font-size="32" font-weight="600" letter-spacing="-1.2">BrainPQ</text>
+  </g>
+
+  <g fill="#f7f4e7" font-family="'Baskervville', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif" letter-spacing="-5">
+    <text x="70" y="288" font-size="110">One vault.</text>
+    <text x="69" y="393" fill="#d4e8bc" font-style="italic" font-size="87">Two PQ signatures.</text>
+  </g>
+
+  <g fill="none" stroke="#87a48d">
+    <circle cx="912" cy="295" r="244" opacity=".27"/>
+    <path d="M680 222a244 244 0 0 1 52-92m327 355a244 244 0 0 1-91 48" stroke-width="2" opacity=".45"/>
+  </g>
+  <g opacity=".7">
+    <use href="#register" transform="translate(912 51)"/>
+    <use href="#register" transform="translate(1156 295)"/>
+    <use href="#register" transform="translate(668 295)"/>
+  </g>
+  <g transform="translate(666 46) scale(10.25)" stroke-linejoin="round">
+    <g transform="translate(.18 .32)" fill="#081f1b" stroke="#0b261f" stroke-width=".45"><use href="#left-lobe"/><use href="#right-lobe"/></g>
+    <use href="#left-lobe" fill="url(#mint)"/>
+    <g clip-path="url(#left-plate)"><use href="#contours" transform="translate(11.8 19.4) rotate(-22)"/></g>
+    <use href="#left-lobe" fill="none" stroke="#e0eecc" stroke-width=".21"/>
+    <use href="#right-lobe" fill="url(#lilac)"/>
+    <g clip-path="url(#right-plate)"><rect x="24" y="1" width="24" height="46" fill="url(#lattice)"/></g>
+    <use href="#right-lobe" fill="none" stroke="#ebe0ee" stroke-width=".21"/>
+  </g>
+
+  <path d="M75 540h1050" stroke="#8ea798" stroke-opacity=".48"/>
+  <g transform="translate(76 559)" fill="#c0d6c6">
+    <path d="m10 0-9 14 9 5 9-5zm0 21-9-5 9 13 9-13z"/>
+    <path d="m10 0 9 14-9-3zm0 11v8l9-5zm0 10v8l9-13z" fill="#759887"/>
+  </g>
+  <text x="110" y="581" fill="#d7e5d8" font-family="'Instrument Sans', 'Helvetica Neue', Arial, sans-serif" font-size="25" letter-spacing="-.4">Post-quantum Ethereum vault</text>
+  <g fill="#d9e5d7" font-family="'IBM Plex Mono', Menlo, monospace" font-size="17" letter-spacing=".5">
+    <circle cx="901" cy="573" r="5" fill="#c5deaf"/><text x="914" y="579">SLH-DSA</text>
+    <path d="m1036 567 6 6-6 6-6-6z" fill="#d5c5e6"/><text x="1049" y="579">ML-DSA</text>
+  </g>
+</svg>

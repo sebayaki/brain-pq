@@ -197,10 +197,13 @@ main {
   gap: clamp(44px, 6.5vw, 108px);
   padding: clamp(44px, 6.3vw, 94px) 0 clamp(44px, 5vw, 72px);
 }
+.intro {
+  container-type: inline-size;
+}
 .intro h1 {
   margin: 0 0 21px;
   color: var(--ink);
-  font: 400 clamp(66px, 7.1vw, 108px)/.96 var(--serif);
+  font: 400 clamp(38px, 14.3cqi, 96px)/.96 var(--serif);
   letter-spacing: -.065em;
 }
 .intro h1 em { font-weight: 400; color: var(--pine); }
@@ -645,9 +648,6 @@ dialog p {
     grid-template-columns: minmax(0, 1fr) minmax(315px, 0.95fr);
     gap: 32px;
   }
-  .intro h1 {
-    font-size: clamp(55px, 7.3vw, 70px);
-  }
   .entry {
     padding-inline-start: 24px;
   }
@@ -693,7 +693,7 @@ dialog p {
   }
   .intro h1 {
     order: 2;
-    font-size: clamp(50px, 11vw, 75px);
+    font-size: clamp(40px, 13vw, 75px);
     line-height: .98;
     margin: 4px 0 12px;
   }
