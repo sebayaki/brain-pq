@@ -50,7 +50,7 @@ The browser normalizes both inputs with Unicode NFKC and encodes them as UTF-8. 
 | [Argon2id](https://www.rfc-editor.org/rfc/rfc9106) | Takes the raw scrypt output. Version 19, 352 MiB, 8 passes, 1 lane. | 256-bit root |
 | [HKDF-SHA-256](https://www.rfc-editor.org/rfc/rfc5869) | A separate label for each signature scheme. | 48-byte SLH seed and 32-byte ML seed |
 
-The 256-bit root yields at most $2^{256}$ distinct seed pairs. With a known email salt, six words drawn independently and uniformly from a 7,776-word list give $\log_2(7776^6) \approx 77.5$ bits of passphrase entropy. Both memory-hard stages raise the cost of each guess. A favorite quotation can be guessed early, and anyone can check a guess offline against the public key commitments. The app's meter estimates guesswork. [EFF word lists](https://www.eff.org/dice) · [Exact salts and labels](web/src/keys.mjs) · [Public recovery vector and OpenSSL checks](web/test/keys.test.mjs)
+The 256-bit root yields at most $2^{256}$ distinct seed pairs. With a known email salt, six words drawn independently and uniformly from a 7,776-word list give $\log_2(7776^6) \approx 77.5$ bits of passphrase entropy. Both memory-hard stages raise the cost of each guess. A favorite quotation can be guessed early, and anyone can check a guess offline against the public key commitments. The app's meter estimates guesswork, and the entry form asks for confirmation before it continues with an estimate below 40 bits. [EFF word lists](https://www.eff.org/dice) · [Exact salts and labels](web/src/keys.mjs) · [Public recovery vector and OpenSSL checks](web/test/keys.test.mjs)
 
 ### Remaining risks
 

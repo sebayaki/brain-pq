@@ -826,12 +826,17 @@ dialog p {
   color: var(--quiet);
   margin: -12px 0 0;
 }
-#entry-error {
+#entry-error,
+.weak-warning {
   padding: 10px 13px;
   border-inline-start: 3px solid currentColor;
   margin: 16px 0 0;
   font-size: 14px;
   background: #fff4eb;
+}
+.weak-warning p {
+  margin: 0 0 12px;
+  line-height: 1.5;
 }
 input[aria-invalid='true'] {
   border-color: #963c24;

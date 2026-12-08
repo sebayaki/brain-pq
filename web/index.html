@@ -104,6 +104,10 @@
           </div></div>
           <p class="input-note" id="email-hint">If you add an email salt, you’ll need the same one to unlock your vault.</p>
           <button class="primary continue" type="submit" id="derive"><span id="derive-label">Create or find a vault</span> <i data-icon="arrow"></i></button>
+          <div class="weak-warning" id="weak-warning" role="alert" hidden>
+            <p><strong>This passphrase could be guessed.</strong> Anyone can test guesses against a vault without limit, and whoever finds your passphrase can withdraw everything. Use more independently chosen random words, or continue only with funds you can afford to lose.</p>
+            <button class="secondary" type="button" id="accept-weak">I understand the risk and continue</button>
+          </div>
           <p class="privacy"><i data-icon="lock"></i><span>Your private keys stay in this tab’s memory until you lock the vault or close the tab.</span></p>
           <section class="resistance" id="resistance" aria-labelledby="resistance-title">
             <header class="resistance-head">

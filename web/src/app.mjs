@@ -152,7 +152,7 @@ $('saved').addEventListener('click', () => {
   if (workspace.hasSaved()) showVault(() => workspace.openSaved());
 });
 selectMethod(false);
-const updateEstimate = initResistance(form);
+const resistance = initResistance(form);
 function setVisible(visible) {
   pass.type = visible ? 'text' : 'password';
   $('reveal').setAttribute('aria-label', visible ? 'Hide passphrase' : 'Show passphrase');
@@ -173,7 +173,7 @@ function lock() {
   keys = null;
   form.reset();
   setVisible(false);
-  updateEstimate();
+  resistance.update();
   output.hidden = true;
   form.hidden = false;
 }
@@ -239,10 +239,8 @@ async function verifyRecovery(passphrase, email, signal, onProgress) {
     check.terminate();
   }
 }
-form.addEventListener('submit', (e) => {
-  e.preventDefault();
-  if (worker) return;
-  if (!pass.value) return pass.reportValidity();
+function derive() {
+  if (worker || !pass.value) return;
   try {
     const active = startWorker();
     worker = active;
@@ -280,11 +278,18 @@ form.addEventListener('submit', (e) => {
     active.postMessage({ type: 'derive', id: ++seq, passphrase: pass.value, email: email.value });
     form.reset();
     setVisible(false);
-    updateEstimate();
+    resistance.update();
   } catch (err) {
     restoreEntry(err.message);
   }
+}
+form.addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (worker) return;
+  if (!pass.value) return pass.reportValidity();
+  resistance.confirmStrength(derive);
 });
+$('accept-weak').addEventListener('click', derive);
 window.addEventListener('pagehide', () => home());
 for (const dialog of document.querySelectorAll('.info-dialog')) {
   dialog.querySelector('[data-dismiss]').addEventListener('click', () => dialog.close());
