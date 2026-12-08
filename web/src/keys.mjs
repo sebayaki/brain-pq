@@ -19,6 +19,13 @@ export function normalizedInputs(passphrase, email = '') {
     if (typeof value !== 'string' || /[\uD800-\uDFFF]/u.test(value)) {
       throw new TypeError('Use valid Unicode text for the passphrase and email salt.');
     }
+    // NFKC is stable only for characters this browser knows. One assigned later could gain a
+    // mapping, and the same input would then recover different keys in a newer browser.
+    if (/\p{Cn}/u.test(value)) {
+      throw new TypeError(
+        'This browser does not recognize a character. To recover your vault, keep your passphrase and email salt unchanged and use the browser version and BrainPQ client you used to create it. For a new vault, choose a different character.',
+      );
+    }
   }
   if (!passphrase.length) throw new Error('Enter a passphrase.');
   return { passphrase: passphrase.normalize('NFKC'), email: email.normalize('NFKC').trim() };

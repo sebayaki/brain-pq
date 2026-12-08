@@ -57,6 +57,7 @@ const vaultAbi = parseAbi([
   'function mlKeyHash() view returns (bytes32)',
   'function slhVerifier() view returns (address)',
   'function mlVerifier() view returns (address)',
+  'event Withdrawn(uint256 indexed nonce,uint8 kind,address indexed token,address indexed recipient,uint256 amount,uint256 tokenId)',
 ]);
 const UINT_MAX = 2n ** 256n - 1n;
 
@@ -65,6 +66,8 @@ export function publicClient() {
   reader ??= createPublicClient({
     chain: NETWORK,
     cacheTime: 0,
+    // Token contracts are untrusted. Never fetch the URLs of an offchain lookup they request.
+    ccipRead: false,
     transport: fallback(
       RPC_URLS.map((url) => http(url, { timeout: 8000, retryCount: 0 })),
       { retryCount: 0 },
@@ -276,6 +279,18 @@ async function send(client, provider, from, to, data, expectedChainId, signal) {
   );
 }
 
+// A wallet can wrap a call in its own contract, so only the expected event proves the effect.
+function emitted(receipt, address, abi, eventName, matches) {
+  return receipt.logs.some((log) => {
+    if (getAddress(log.address) !== getAddress(address)) return false;
+    try {
+      return matches(decodeEventLog({ abi, eventName, topics: log.topics, data: log.data }).args);
+    } catch {
+      return false;
+    }
+  });
+}
+
 export async function createVault(
   client,
   provider,
@@ -295,24 +310,16 @@ export async function createVault(
   const hash = await send(client, provider, payer, d.factory, data, d.chainId, wallet.signal);
   wallet.onSubmitted?.(hash);
   const receipt = await client.waitForTransactionReceipt({ hash, signal: wallet.signal });
-  const created = receipt.logs.some((log) => {
-    if (getAddress(log.address) !== getAddress(d.factory)) return false;
-    try {
-      const event = decodeEventLog({
-        abi: factoryAbi,
-        eventName: 'VaultCreated',
-        topics: log.topics,
-        data: log.data,
-      });
-      return (
-        getAddress(event.args.vault) === address &&
-        event.args.slhKeyHash === args[0] &&
-        event.args.mlKeyHash === args[1]
-      );
-    } catch {
-      return false;
-    }
-  });
+  const created = emitted(
+    receipt,
+    d.factory,
+    factoryAbi,
+    'VaultCreated',
+    (event) =>
+      getAddress(event.vault) === address &&
+      event.slhKeyHash === args[0] &&
+      event.mlKeyHash === args[1],
+  );
   if (receipt.status !== 'success' || !created)
     throw new Error('The confirmed transaction did not create the expected vault.');
   return { address, hash: receipt.transactionHash, blockNumber: receipt.blockNumber };
@@ -423,4 +430,30 @@ export async function submitWithdrawal(
     args: [p.withdrawal, p.slhKey, p.slhSignature, toHex(prepared), p.mlSignature],
   });
   return send(client, provider, payer, p.vault, data, d.chainId, wallet.signal);
+}
+
+export function withdrawalConfirmationError(receipt, signed, replacementReason) {
+  const w = signed.withdrawal;
+  if (
+    receipt.status === 'success' &&
+    emitted(
+      receipt,
+      signed.vault,
+      vaultAbi,
+      'Withdrawn',
+      (event) =>
+        event.nonce === BigInt(w.nonce) &&
+        event.kind === w.kind &&
+        getAddress(event.token) === w.token &&
+        getAddress(event.recipient) === w.recipient &&
+        event.amount === BigInt(w.amount) &&
+        event.tokenId === BigInt(w.tokenId),
+    )
+  ) return '';
+
+  if (replacementReason === 'cancelled') return 'Your wallet cancelled the transaction.';
+  if (replacementReason === 'replaced')
+    return 'Your wallet replaced the transaction. Check its details before preparing another transfer.';
+  if (receipt.status !== 'success') return 'The transfer reverted on Ethereum.';
+  return 'The confirmed transaction did not make this transfer. Check it in your wallet before preparing another.';
 }

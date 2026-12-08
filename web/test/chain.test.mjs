@@ -11,6 +11,7 @@ import {
   createPublicClient,
   custom,
   hexToBytes,
+  encodeAbiParameters,
   encodeEventTopics,
   decodeAbiParameters,
   getAddress,
@@ -21,12 +22,14 @@ import {
 import { NETWORK, CHAIN_HEX } from '../src/network.mjs';
 import {
   NotBrainPQVaultError,
+  withdrawalConfirmationError,
   createVault,
   inspectVault,
   makeSignedWithdrawal,
   normalizeWithdrawal,
   verifySignedWithdrawal,
   predictVault,
+  publicClient,
   submitWithdrawal,
   withdrawalDigest,
 } from '../src/chain.mjs';
@@ -304,6 +307,51 @@ test('creation sends zero ETH and requires the expected factory event on a succe
   assert.deepEqual(submitted, [keys.slhKeyHash, keys.mlKeyHash, proofs.mlKey]);
   client.waitForTransactionReceipt = async () => ({ status: 'success', logs: [] });
   await assert.rejects(createVault(client, provider, keys, d), /expected vault/);
+});
+
+test('a transfer is confirmed only by the vault event for the signed withdrawal', () => {
+  const signed = { vault, withdrawal: normalizeWithdrawal(withdrawal) };
+  const event = parseAbiItem(
+    'event Withdrawn(uint256 indexed nonce,uint8 kind,address indexed token,address indexed recipient,uint256 amount,uint256 tokenId)',
+  );
+  const log = (address, changed = {}) => {
+    const w = { ...withdrawal, ...changed };
+    return {
+      address,
+      topics: encodeEventTopics({
+        abi: [event],
+        eventName: 'Withdrawn',
+        args: { nonce: BigInt(w.nonce), token: w.token, recipient: w.recipient },
+      }),
+      data: encodeAbiParameters(
+        [{ type: 'uint8' }, { type: 'uint256' }, { type: 'uint256' }],
+        [w.kind, BigInt(w.amount), BigInt(w.tokenId)],
+      ),
+    };
+  };
+  const error = (logs, status = 'success', reason) =>
+    withdrawalConfirmationError({ status, logs }, signed, reason);
+  // A replacement batch can change the outer calldata and still execute the signed withdrawal.
+  const batch = [log(addr(9)), log(vault)];
+  assert.equal(error(batch), '');
+  assert.equal(error(batch, 'success', 'replaced'), '');
+  assert.equal(error(batch, 'success', 'repriced'), '');
+  assert.match(error([], 'success', 'cancelled'), /cancelled/);
+  assert.match(error([log(vault, { amount: '124' })], 'success', 'replaced'), /replaced/);
+  assert.match(error([log(vault)], 'reverted'), /reverted/);
+  for (const logs of [
+    [],
+    [log(addr(9))],
+    [log(vault, { nonce: '1' })],
+    [log(vault, { amount: '124' })],
+    [log(vault, { recipient: addr(9) })],
+  ]) {
+    assert.match(error(logs), /did not make this transfer/);
+  }
+});
+
+test('reads untrusted contracts without following offchain lookups', () => {
+  assert.equal(publicClient().ccipRead, false);
 });
 
 test('pins the chosen gas account and stops before broadcast when a vault is closed', async () => {
