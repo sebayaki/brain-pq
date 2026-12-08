@@ -59,11 +59,11 @@ The strength estimate is a local heuristic. The [derivation profile](derivation.
 
 ## Release versions
 
-The hosted app and its offline download show the version from `package.json`. The first numbered release is **v1.0.0**.
+The hosted app and its offline download show the version from `package.json`. Development releases start at **v0.1.0**. Use a minor increment for features and incompatible changes during development. Reserve **v1.0.0** for launch.
 
 | Change | When to use it | How to release |
 | --- | --- | --- |
-| Major | An incompatible change to key derivation, the signature algorithms, or the official contract addresses | Run `npm version major --no-git-tag-version` and commit both package files with the change. |
+| Major | The first production launch, or an incompatible change after launch | Run `npm version major --no-git-tag-version` and commit both package files with the change. |
 | Minor | A user-facing feature or layout change | Run `npm version minor --no-git-tag-version` and commit both package files with the change. |
 | Patch | A bug fix or small maintenance change | Push to `main`. The Pages workflow increments the patch number automatically. |
 
