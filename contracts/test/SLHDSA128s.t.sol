@@ -22,6 +22,19 @@ contract SLHDSA128sTest {
         require(verifier.verify(KEY, MESSAGE, signature()));
     }
 
+    // Three keys, each with a message and its signature, from scripts/reference-signatures.mjs.
+    function testReferenceSignatures() public view {
+        this.checkReferences(vm.readFileBinary("test/fixtures/slh-sha2-128s-reference.bin"));
+    }
+
+    function checkReferences(bytes calldata fixture) external view {
+        require(fixture.length == 3 * 7920);
+        for (uint256 start; start < fixture.length; start += 7920) {
+            bytes calldata record = fixture[start:start + 7920];
+            require(verifier.verify(record[:32], bytes32(record[32:64]), record[64:]));
+        }
+    }
+
     function testDifferentMessageAndSignature() public view {
         bytes memory sig = signature();
         require(!verifier.verify(KEY, bytes32(0), sig));

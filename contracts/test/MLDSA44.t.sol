@@ -26,6 +26,21 @@ contract MLDSA44Test {
         require(verifier.verify(fixture[:1312], MESSAGE, fixture[1312:]));
     }
 
+    // Five keys, each with a message and its signature, from scripts/reference-signatures.mjs.
+    // The third uses all 80 hint positions. The fourth and fifth hold a z coefficient at the
+    // largest and the smallest accepted value.
+    function testReferenceSignatures() public view {
+        this.checkReferences(vm.readFileBinary("test/fixtures/mldsa44-reference.bin"));
+    }
+
+    function checkReferences(bytes calldata fixture) external view {
+        require(fixture.length == 5 * 3764);
+        for (uint256 start; start < fixture.length; start += 3764) {
+            bytes calldata record = fixture[start:start + 3764];
+            require(verifier.verify(record[:1312], bytes32(record[1312:1344]), record[1344:]));
+        }
+    }
+
     function testDifferentMessageAndSignature() public view {
         this.checkChanged(vm.readFileBinary("test/fixtures/mldsa44.bin"));
     }
@@ -54,6 +69,15 @@ contract MLDSA44Test {
 
         altered = signature;
         altered[2337] = altered[2336]; // Duplicate position in polynomial zero.
+        require(!verifier.verify(key, MESSAGE, altered));
+
+        altered = signature;
+        altered[2336] = signature[2337]; // Same positions in polynomial zero, out of order.
+        altered[2337] = signature[2336];
+        require(!verifier.verify(key, MESSAGE, altered));
+
+        altered = signature;
+        altered[2336 + uint8(signature[2419])] = 0x01; // Nonzero padding after the last position.
         require(!verifier.verify(key, MESSAGE, altered));
 
         altered = signature;
