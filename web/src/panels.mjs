@@ -171,7 +171,7 @@ function identity(s) {
   const address = `<div class="pf-address">
     <span>${addressLabel}</span>
     <div><code>${escape(s.address)}</code><button type="button" data-action="copy" class="pf-icon-button" data-copied="${!!s.copied}" aria-label="${copyLabel}" aria-describedby="vault-address-risk" title="${copyLabel}">${glyph('copy', 16)}${glyph('check', 16)}</button></div>
-    <p class="pf-address-notice" id="vault-address-risk"><strong>Unaudited research preview.</strong> A contract bug could permanently lock your funds.</p>
+    <p class="pf-address-notice" id="vault-address-risk"><strong>Unaudited research preview.</strong> Use it at your own risk.</p>
   </div>`;
   const creationLink = s.createHash ? txLink(s.createHash) : '';
   if (owner && s.absent && !s.verified && !s.loading && !s.connectionError) {

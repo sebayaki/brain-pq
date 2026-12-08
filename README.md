@@ -85,7 +85,9 @@ To exercise the release manifest and web submission path end to end, start a dis
 
 Open `dist/index.html` directly, or choose **Offline Client** in the app to save the single-file client. Key recovery works offline. Fetching balances and submitting transactions require a connection. The build writes the HTML checksum to `dist/SHA256SUMS.txt`.
 
-This build uses Sepolia (chain ID `11155111`). Its deployment manifest stays empty until the new contracts are deployed and verified. For a release, deploy the SLH verifier, `KeccakHelper` with the pinned runtime bytes, `MLDSA44(helper)`, then `BrainPQFactory(slh, ml)`. Run `node contracts/scripts/verify-sepolia.mjs <slh-tx> <helper-tx> <ml-tx> <factory-tx>` and review its output before setting the manifest. The verifier checks the helper's code hash at construction and on every withdrawal. [Deployment record](web/src/deployment.json) · [Verification script](contracts/scripts/verify-sepolia.mjs)
+The Sepolia factory (chain ID `11155111`) was deployed at block **12,293,083**. The client pins the factory, both signature verifiers and the Keccak helper to their deployed code hashes. [Factory on Etherscan](https://sepolia.etherscan.io/address/0xe26c4d806d6E80C7A689F07577CACCe7FAd2D6D9) · [Addresses and deployment transactions](web/src/deployment.json)
+
+To reproduce the deployment checks, set `SEPOLIA_RPC_URL` to an archive endpoint and run `node contracts/scripts/verify-sepolia.mjs <slh-tx> <helper-tx> <ml-tx> <factory-tx>` after building the contracts. The script compares each deployment transaction and its on-chain code with the local build, checks the factory wiring and reproduces a CREATE2 vault address. [Verification script](contracts/scripts/verify-sepolia.mjs)
 
 Development releases use `0.x.y`. Increment the minor version for features, layout changes or incompatible changes to vault recovery. Pages increments the patch for other changes on `main`. Reserve **v1.0.0** for the first production release.
 
