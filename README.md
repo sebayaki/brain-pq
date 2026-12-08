@@ -19,6 +19,9 @@ An EVM vault you recover from a passphrase. **Every withdrawal requires two post
 
 1. **Create or find a vault.** Enter a passphrase and optional email salt. Choose a network. The client derives both keys locally and checks its address prediction against the selected factory before showing the address. Before creating a vault, re-enter the inputs to verify that they recover the same address and acknowledge that lost inputs cannot be reset. Any wallet can create the vault for the cost of network gas. Withdrawals require both signatures, even from the wallet that created it.
 2. **Receive or watch.** After creation is confirmed on your chosen network, send its native currency, ERC-20 tokens, ERC-721 NFTs or ERC-1155 items to the vault address. **Watch vault** searches supported networks for the address. Select a discovered chain to see its verified holdings.
+
+   **Unsupported deposits can be permanently locked.** The vault cannot withdraw NFTs that require custom transfer methods, such as original CryptoPunks. It also reverts the entire withdrawal if a token’s `transfer` returns `false`, even when the token has moved the balance. Avoid depositing either kind of asset. [Vault withdrawal logic](contracts/src/BrainPQVault.sol)
+
 3. **Withdraw.** Unlock with the same inputs, choose **Send** on a holding and review the transfer. **Sign transfer** produces both signatures locally. **Submit with wallet** lets any compatible wallet broadcast and pay gas.
 
 ## Security model

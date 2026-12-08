@@ -20,6 +20,17 @@ test('watched vaults offer unlock and balance lookup without a transfer column',
   }
 });
 
+test('warns about unsupported deposits above holdings only after vault verification', () => {
+  for (const mode of ['owner', 'watch']) {
+    const render = (state) => panelMarkup({ ...vault, mode, ...state });
+    const holdings = render({}).split('id="holdings-title"')[1];
+    assert.match(holdings, /class="pf-deposit-warning"[^>]*>.*?cannot withdraw.*?original CryptoPunks.*?<code>false<\/code>.*?<\/p>\s*<table/);
+    assert.match(render({ rows: [], discovery: 'complete' }), /class="pf-deposit-warning"[\s\S]*?No holdings found/);
+    assert.doesNotMatch(render({ verified: null, absent: true }), /pf-deposit-warning/);
+    assert.doesNotMatch(render({ verified: null, checkingVerification: true }), /pf-deposit-warning/);
+  }
+});
+
 test('shows the unaudited preview warning below the vault address and describes the copy button', () => {
   const states = [
     { mode: 'owner', address, absent: true },

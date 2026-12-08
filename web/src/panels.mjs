@@ -271,7 +271,9 @@ function holdings(s) {
       body += `<div class="pf-discovery" role="status"><span>${escape(status)}</span>${retry ? button('Retry', 'retry') : ''}</div>`;
   }
   return `<section class="pf-holdings" aria-labelledby="holdings-title"><div class="pf-section-head"><div class="pf-holdings-title"><h2 id="holdings-title">Holdings</h2><span class="chain-tag">${networkTag(s.network)}</span></div>
-    ${failed ? '' : `<div class="pf-tools">${button('Add token', 'open-asset', { mark: 'add' })}${retry || checking ? '' : button('Refresh', 'refresh', { mark: 'refresh' })}</div>`}</div>${body}</section>`;
+    ${failed ? '' : `<div class="pf-tools">${button('Add token', 'open-asset', { mark: 'add' })}${retry || checking ? '' : button('Refresh', 'refresh', { mark: 'refresh' })}</div>`}</div>
+    <p class="pf-deposit-warning" role="note"><strong>Check before depositing.</strong> This vault cannot withdraw NFTs that require custom transfers (like original CryptoPunks) or tokens that return <code>false</code> even on successful transfers.</p>
+    ${body}</section>`;
 }
 
 function busyButton(label) {
