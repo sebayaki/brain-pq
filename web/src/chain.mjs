@@ -432,9 +432,9 @@ export async function submitWithdrawal(
   return send(client, provider, payer, p.vault, data, d.chainId, wallet.signal);
 }
 
-export function confirmsWithdrawal(receipt, signed) {
+export function withdrawalConfirmationError(receipt, signed, replacementReason) {
   const w = signed.withdrawal;
-  return (
+  if (
     receipt.status === 'success' &&
     emitted(
       receipt,
@@ -449,5 +449,11 @@ export function confirmsWithdrawal(receipt, signed) {
         event.amount === BigInt(w.amount) &&
         event.tokenId === BigInt(w.tokenId),
     )
-  );
+  ) return '';
+
+  if (replacementReason === 'cancelled') return 'Your wallet cancelled the transaction.';
+  if (replacementReason === 'replaced')
+    return 'Your wallet replaced the transaction. Check its details before preparing another transfer.';
+  if (receipt.status !== 'success') return 'The transfer reverted on Ethereum.';
+  return 'The confirmed transaction did not make this transfer. Check it in your wallet before preparing another.';
 }

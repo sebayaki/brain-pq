@@ -30,9 +30,16 @@ test('preserves passphrase whitespace and email case, trims salt, and normalizes
   assert.throws(() => normalizedInputs('', ''), /passphrase/);
   assert.throws(() => normalizedInputs('abc\uD800', ''), /Unicode/);
   assert.throws(() => normalizedInputs('abc', '\uDC00'), /Unicode/);
-  // Noncharacters stay unassigned in every Unicode version.
-  assert.throws(() => normalizedInputs('abc￿', ''), /does not recognize/);
-  assert.throws(() => normalizedInputs('abc', 'salt\u{10FFFF}'), /does not recognize/);
+});
+
+test('guides recovery with unchanged inputs when the browser rejects an unassigned character', () => {
+  // Noncharacters remain unassigned across Unicode versions.
+  for (const inputs of [['abc\uFFFF', ''], ['abc', 'salt\u{10FFFF}']]) {
+    assert.throws(() => normalizedInputs(...inputs), {
+      name: 'TypeError',
+      message: /recover your vault, keep your passphrase and email salt unchanged.*browser version and BrainPQ client you used to create it/,
+    });
+  }
 });
 
 test('public recovery vector signs raw digest bytes in both pure FIPS schemes', async () => {

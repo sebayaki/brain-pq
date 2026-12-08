@@ -23,7 +23,7 @@ export function normalizedInputs(passphrase, email = '') {
     // mapping, and the same input would then recover different keys in a newer browser.
     if (/\p{Cn}/u.test(value)) {
       throw new TypeError(
-        'The passphrase or email salt has a character this browser does not recognize. Remove it or update the browser.',
+        'This browser does not recognize a character. To recover your vault, keep your passphrase and email salt unchanged and use the browser version and BrainPQ client you used to create it. For a new vault, choose a different character.',
       );
     }
   }

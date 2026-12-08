@@ -22,7 +22,7 @@ import {
 import { NETWORK, CHAIN_HEX } from '../src/network.mjs';
 import {
   NotBrainPQVaultError,
-  confirmsWithdrawal,
+  withdrawalConfirmationError,
   createVault,
   inspectVault,
   makeSignedWithdrawal,
@@ -329,10 +329,16 @@ test('a transfer is confirmed only by the vault event for the signed withdrawal'
       ),
     };
   };
-  const confirmed = (logs, status = 'success') => confirmsWithdrawal({ status, logs }, signed);
-  // A wallet that wraps the call adds its own logs around the vault event.
-  assert.equal(confirmed([log(addr(9)), log(vault)]), true);
-  assert.equal(confirmed([log(vault)], 'reverted'), false);
+  const error = (logs, status = 'success', reason) =>
+    withdrawalConfirmationError({ status, logs }, signed, reason);
+  // A replacement batch can change the outer calldata and still execute the signed withdrawal.
+  const batch = [log(addr(9)), log(vault)];
+  assert.equal(error(batch), '');
+  assert.equal(error(batch, 'success', 'replaced'), '');
+  assert.equal(error(batch, 'success', 'repriced'), '');
+  assert.match(error([], 'success', 'cancelled'), /cancelled/);
+  assert.match(error([log(vault, { amount: '124' })], 'success', 'replaced'), /replaced/);
+  assert.match(error([log(vault)], 'reverted'), /reverted/);
   for (const logs of [
     [],
     [log(addr(9))],
@@ -340,7 +346,7 @@ test('a transfer is confirmed only by the vault event for the signed withdrawal'
     [log(vault, { amount: '124' })],
     [log(vault, { recipient: addr(9) })],
   ]) {
-    assert.equal(confirmed(logs), false);
+    assert.match(error(logs), /did not make this transfer/);
   }
 });
 

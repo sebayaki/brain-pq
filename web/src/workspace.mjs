@@ -5,7 +5,7 @@ import {
   NotBrainPQVaultError,
   OFFICIAL_DEPLOYMENT,
   checkedAddress,
-  confirmsWithdrawal,
+  withdrawalConfirmationError,
   createVault,
   inspectVault,
   makeSignedWithdrawal,
@@ -560,22 +560,17 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
       throw new Error('This transfer has expired. Prepare a new request.');
   }
   async function confirmTransfer(s, current) {
-    let replaced = false;
+    let replacementReason;
     const receipt = await publicClient().waitForTransactionReceipt({
       hash: s.sendHash,
       signal: s.walletAction?.signal,
-      onReplaced: ({ reason }) => { replaced = reason !== 'repriced'; },
+      onReplaced: ({ reason }) => { replacementReason = reason; },
     });
     if (!current()) return;
     s.sendHash = receipt.transactionHash;
-    if (replaced) {
-      s.receipt = 'reverted';
-      throw new Error('Your wallet replaced the transaction. Check its details before preparing another transfer.');
-    }
-    s.receipt = confirmsWithdrawal(receipt, s.signed) ? 'success' : 'reverted';
-    if (receipt.status !== 'success') throw new Error('The transfer reverted on Ethereum.');
-    if (s.receipt !== 'success')
-      throw new Error('The confirmed transaction did not make this transfer. Check it in your wallet before preparing another.');
+    const error = withdrawalConfirmationError(receipt, s.signed, replacementReason);
+    s.receipt = error ? 'reverted' : 'success';
+    if (error) throw new Error(error);
     s.message = 'Transfer confirmed on Ethereum.';
     await check();
   }
