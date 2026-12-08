@@ -150,7 +150,7 @@
   max-width: 100%;
 }
 .pf-address-notice {
-  margin: 0 0 12px;
+  margin: 6px 0 0;
   padding-inline-start: 10px;
   border-inline-start: 2px solid currentColor;
   color: #ffe1aa;
@@ -249,7 +249,6 @@
   font-size: clamp(14px, 1.4vw, 18px);
 }
 .pf-creation-main .pf-button {
-  align-self: end;
   flex-direction: row-reverse;
   min-height: 44px;
   gap: 12px;

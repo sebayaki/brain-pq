@@ -20,7 +20,7 @@ test('watched vaults offer unlock and balance lookup without a transfer column',
   }
 });
 
-test('shows the unaudited preview warning before a vault address can be copied', () => {
+test('shows the unaudited preview warning below the vault address and describes the copy button', () => {
   const states = [
     { mode: 'owner', address, absent: true },
     { mode: 'owner', ...vault },
@@ -33,7 +33,8 @@ test('shows the unaudited preview warning before a vault address can be copied',
     assert.match(warning[0], /Unaudited research preview\./);
     assert.match(warning[0], /permanently lock your funds/);
     const addressIndex = html.indexOf(`<code>${address}</code>`);
-    assert.ok(warning.index < addressIndex && addressIndex < html.indexOf('data-action="copy"'));
+    const copyIndex = html.indexOf('data-action="copy"');
+    assert.ok(addressIndex >= 0 && addressIndex < copyIndex && copyIndex < warning.index);
     assert.match(html, /<button[^>]+data-action="copy"[^>]+aria-describedby="vault-address-risk"/);
   }
 });
