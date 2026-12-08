@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { durationAtOneGuessPerSecond, estimateInput } from '../src/strength.mjs';
 
@@ -13,6 +14,31 @@ test('scores dictionary matches, repeated patterns and mixed random-looking inpu
   assert.ok(longer.bits > weak.bits);
   assert.ok(longer.level >= 4);
   assert.match(longer.duration, /years/);
+});
+
+test('only estimates below 40 bits ask for confirmation before continuing', () => {
+  for (const [input, tone] of [
+    ['password123', 'low'],
+    ['Tr0ub4dor&3', 'low'],
+    ['correct horse battery', 'middle'],
+    ['correct horse battery staple', 'high'],
+    ['한국어로 고른 문장', 'neutral'],
+  ]) {
+    const result = estimateInput(input);
+    assert.equal(result.tone, tone);
+    assert.equal(tone === 'low', result.bits !== null && result.bits < 40);
+  }
+});
+
+test('the weak-passphrase warning stays hidden below the submit button until it is needed', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const form = html.match(/<form id="key-form"[^]*?<\/form>/)[0];
+  const warning = form.match(/<div[^>]+id="weak-warning"[^]*?<\/div>/)[0];
+  assert.match(warning, /^<div[^>]+role="alert" hidden>/);
+  assert.match(warning, /Creating a vault\?<\/strong> Add more independently generated words/);
+  assert.match(warning, /Opening a vault\?<\/strong> Use your original passphrase and the same email salt, if you used one/);
+  assert.match(warning, /<button[^>]+type="button"[^>]*>I understand the risk and continue<\/button>/);
+  assert.ok(form.indexOf('id="derive"') < form.indexOf('id="weak-warning"'));
 });
 
 test('private-email credit excludes hints, tags, domains, short names and related inputs', () => {

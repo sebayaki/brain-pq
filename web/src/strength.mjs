@@ -44,11 +44,11 @@ export function estimateInput(passphrase, email = '', privateEmail = false) {
   const pass = passphrase.normalize('NFKC');
   if (!pass || pass.length > 128 || !printable.test(pass)) {
     return {
-      level: 0, bits: null, emailBits: 0,
+      level: 0, tone: 'neutral', bits: null, emailBits: 0,
       verdict: 'Outside model coverage',
       advice: pass.length > 128
         ? 'This model covers up to 128 characters. Recovery uses your entire passphrase.'
-        : 'The dictionaries cover English and common passwords. Choose independently generated words for more predictable strength.',
+        : 'The dictionaries cover English and common passwords. Independently generated words make the strength of a new passphrase easier to estimate.',
       emailNote: 'Email credit is omitted outside model coverage.',
     };
   }
@@ -79,7 +79,9 @@ export function estimateInput(passphrase, email = '', privateEmail = false) {
   const verdict = ['Easy to guess', 'Within reach of guessing', 'More guessing effort',
     'Harder to guess', 'Very high estimated effort'][level - 1];
   let advice = 'Unexpected combinations help. Familiar quotes and personal details can still be guessed early.';
-  if (passBits < 40) advice = 'Use more independently chosen random words. Dates, names and familiar substitutions are often guessed early.';
+  if (passBits < 40) advice = 'For a new vault, add more independently generated words. Dates, names and familiar substitutions are often guessed early.';
   else if (level >= 4) advice = 'This estimate is most credible when your words or characters were chosen at random.';
-  return { level, bits, emailBits, verdict, advice, duration: durationAtOneGuessPerSecond(bits), emailNote };
+  // The entry form asks for confirmation before it continues with a low estimate.
+  const tone = level <= 2 ? 'low' : level === 3 ? 'middle' : 'high';
+  return { level, tone, bits, emailBits, verdict, advice, duration: durationAtOneGuessPerSecond(bits), emailNote };
 }
