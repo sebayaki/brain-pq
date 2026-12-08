@@ -9,6 +9,7 @@
   },
   "scripts": {
     "build": "node web/build.mjs",
+    "deploy": "node contracts/scripts/deploy.mjs",
     "test": "node --test web/test/*.test.mjs"
   },
   "dependencies": {

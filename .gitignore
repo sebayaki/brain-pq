@@ -1,5 +1,6 @@
 /contracts/cache/
 /contracts/out/
+/contracts/deployments/
 .env
 .env.*
 /node_modules/
