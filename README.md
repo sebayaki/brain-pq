@@ -28,7 +28,7 @@ An Ethereum vault you recover from a passphrase. **Every withdrawal requires two
 The vault stores a Keccak-256 commitment to each public key. For a withdrawal digest $d$, it checks both keys against those commitments and enforces the following rule.
 
 ```math
-\operatorname{Verify}_{\mathrm{SLH}}(pk_s, d, \sigma_s) \;\land\; \operatorname{Verify}_{\mathrm{ML}}(pk_m, d, \sigma_m)
+\mathrm{Verify}_{\mathrm{SLH}}(pk_s, d, \sigma_s) \;\land\; \mathrm{Verify}_{\mathrm{ML}}(pk_m, d, \sigma_m)
 ```
 
 | Signature scheme | Built on | NIST target | Public key | Signature |
