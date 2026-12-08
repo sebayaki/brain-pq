@@ -10,7 +10,7 @@ const readJSON = (file) => JSON.parse(readFileSync(file, 'utf8'));
 export function nextPagesVersion(version, previous) {
   if (!stable.test(version)) throw new Error('Expected a stable package version.');
   if (!previous) {
-    if (version !== '1.0.0') throw new Error('The first release must be 1.0.0.');
+    if (version !== '0.1.0') throw new Error('The first development release must be 0.1.0.');
     return version;
   }
   const [major, minor, patch] = previous.split('.').map(BigInt);
