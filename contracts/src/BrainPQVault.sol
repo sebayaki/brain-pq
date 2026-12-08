@@ -165,8 +165,8 @@ contract BrainPQVault {
         }
     }
 
-    /// @notice Runs a call signed by both keys. Only the account named in the call can submit it, so nobody
-    /// else chooses its gas or the transaction around it. The vault never uses delegatecall.
+    /// @notice Runs a call signed by both keys. Only the account named in the call can submit it, so that
+    /// account decides its gas and the transaction around it. The vault never uses delegatecall.
     function execute(
         Call calldata c,
         bytes calldata slhKey,

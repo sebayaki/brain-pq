@@ -15,6 +15,7 @@ interface TestVm {
     function expectEmit(address emitter) external;
     function prank(address sender) external;
     function chainId(uint256 newChainId) external;
+    function warp(uint256 newTimestamp) external;
 }
 
 /// Moves balances but returns false, so a withdrawal treats every transfer as failed.
@@ -32,23 +33,35 @@ contract FalseReturningToken {
     }
 }
 
-/// Sends prepared calldata to the vault whenever it is called or paid, and keeps the start of the answer.
+/// On a payment or an empty call, sends each prepared calldata to the vault. Keeps the nonce it saw there
+/// and the start of each answer.
 contract Reentrant {
-    address private immutable vault;
-    bytes private submission;
-    bytes4 public answer;
+    BrainPQVault private immutable vault;
+    bytes[] private submissions;
+    uint256 public nonceSeen;
+    bytes4[] public answers;
 
-    constructor(address vault_) {
+    constructor(BrainPQVault vault_) {
         vault = vault_;
     }
 
-    function prepare(bytes calldata submission_) external {
-        submission = submission_;
+    function prepare(bytes[] calldata submissions_) external {
+        submissions = submissions_;
     }
 
     receive() external payable {
-        (, bytes memory data) = vault.call(submission);
-        answer = bytes4(data);
+        nonceSeen = vault.nonce();
+        for (uint256 i; i < submissions.length; ++i) {
+            (, bytes memory answer) = address(vault).call(submissions[i]);
+            answers.push(bytes4(answer));
+        }
+    }
+}
+
+/// Pays its balance to the caller with the gas of a plain transfer, as a token that unwraps to ether does.
+contract Refunder {
+    function refund() external {
+        payable(msg.sender).transfer(address(this).balance);
     }
 }
 
@@ -75,6 +88,8 @@ contract BrainPQTest is PreparedKeyFixture {
     bytes private mlKey;
 
     function setUp() public {
+        // Forge starts at timestamp 1, where the only earlier deadline is zero.
+        vm.warp(1_800_000_000);
         slh = new TestPQVerifier(0x01);
         ml = new TestPQVerifier(0x02);
         factory = new BrainPQFactory(slh, ml);
@@ -246,6 +261,11 @@ contract BrainPQTest is PreparedKeyFixture {
         vm.expectRevert(BrainPQVault.Expired.selector);
         vault.withdraw(w, slhKey, s, mlKey, m);
         require(vault.nonce() == 0);
+        // The deadline itself is still in time.
+        w.deadline = block.timestamp;
+        (s, m) = signatures(w);
+        vault.withdraw(w, slhKey, s, mlKey, m);
+        require(vault.nonce() == 1);
     }
 
     function testDigestsMatchTypedDataAndScopeChainVaultAndFields() public {
@@ -272,13 +292,13 @@ contract BrainPQTest is PreparedKeyFixture {
 
         BrainPQVault another = factory.createVault(keccak256("another SLH key"), keccak256(mlKey), wireKey());
         require(another.withdrawalDigest(w) != digest && another.callDigest(c) != callDigest);
-        uint256 originalChain = block.chainid;
-        vm.chainId(originalChain + 1);
-        require(vault.withdrawalDigest(w) != digest && vault.callDigest(c) != callDigest);
-        vm.chainId(originalChain);
         w.recipient = address(0xabcd);
         c.data = hex"1235";
-        require(vault.withdrawalDigest(w) != digest && vault.callDigest(c) != callDigest);
+        bytes32 changed = vault.withdrawalDigest(w);
+        bytes32 changedCall = vault.callDigest(c);
+        require(changed != digest && changedCall != callDigest);
+        vm.chainId(block.chainid + 1);
+        require(vault.withdrawalDigest(w) != changed && vault.callDigest(c) != changedCall);
     }
 
     function testCallMovesTokenThatWithdrawalRejectsOnce() public {
@@ -347,46 +367,81 @@ contract BrainPQTest is PreparedKeyFixture {
         require(vault.nonce() == 0 && token.balanceOf(address(vault)) == 60);
     }
 
-    function testCallTargetCannotStartTheNextWithdrawal() public {
-        fundVault();
-        Reentrant target = new Reentrant(address(vault));
+    /// The next withdrawal and the next call, both valid, for `account` to submit while the first operation pays it.
+    function nextSubmissions(Reentrant account) private view returns (bytes[] memory next) {
+        next = new bytes[](2);
         BrainPQVault.Withdrawal memory w = ethWithdrawal();
         w.nonce = 1;
-        (bytes memory ws, bytes memory wm) = signatures(w);
-        target.prepare(abi.encodeCall(vault.withdraw, (w, slhKey, ws, mlKey, wm)));
-        BrainPQVault.Call memory c = BrainPQVault.Call(address(target), 1 ether, "", address(this), 0, w.deadline);
-        (bytes memory s, bytes memory m) = signatures(c);
-        vault.execute(c, slhKey, s, mlKey, m);
-        require(target.answer() == BrainPQVault.Reentrancy.selector && vault.nonce() == 1);
-        require(address(target).balance == 1 ether);
-        // The withdrawal was valid, and it runs once the call has ended.
-        vault.withdraw(w, slhKey, ws, mlKey, wm);
-        require(vault.nonce() == 2 && address(vault).balance == 0);
-
-        // Receiver hooks stay open, so a call can still bring assets into the vault.
-        target.prepare(abi.encodeCall(vault.onERC721Received, (address(0), address(0), 0, "")));
-        c.value = 0;
-        c.nonce = 2;
+        (bytes memory s, bytes memory m) = signatures(w);
+        next[0] = abi.encodeCall(vault.withdraw, (w, slhKey, s, mlKey, m));
+        BrainPQVault.Call memory c = BrainPQVault.Call(address(account), 0, "", address(account), 1, w.deadline);
         (s, m) = signatures(c);
-        vault.execute(c, slhKey, s, mlKey, m);
-        require(target.answer() == vault.onERC721Received.selector);
+        next[1] = abi.encodeCall(vault.execute, (c, slhKey, s, mlKey, m));
     }
 
-    function testWithdrawalRecipientCannotStartTheNextCall() public {
+    /// The first operation had used its nonce before it paid `account`, and the vault refused both submissions.
+    function requireBothRefused(Reentrant account) private view {
+        require(account.nonceSeen() == 1 && vault.nonce() == 1);
+        require(account.answers(0) == BrainPQVault.Reentrancy.selector);
+        require(account.answers(1) == BrainPQVault.Reentrancy.selector);
+    }
+
+    function testCallTargetCannotStartAWithdrawalOrCall() public {
         fundVault();
-        Reentrant recipient = new Reentrant(address(vault));
+        Reentrant target = new Reentrant(vault);
+        bytes[] memory next = nextSubmissions(target);
+        target.prepare(next);
+        BrainPQVault.Call memory c =
+            BrainPQVault.Call(address(target), 1 ether, "", address(this), 0, block.timestamp + 1 days);
+        (bytes memory s, bytes memory m) = signatures(c);
+        vm.expectEmit(address(vault));
+        emit BrainPQVault.Called(0, address(target), 1 ether, "");
+        vault.execute(c, slhKey, s, mlKey, m);
+        requireBothRefused(target);
+        require(address(target).balance == 1 ether);
+        // The withdrawal was valid, and it runs once the call has ended.
+        (bool ok,) = address(vault).call(next[0]);
+        require(ok && vault.nonce() == 2 && address(vault).balance == 0);
+    }
+
+    function testWithdrawalRecipientCannotStartAWithdrawalOrCall() public {
+        fundVault();
+        Reentrant recipient = new Reentrant(vault);
+        bytes[] memory next = nextSubmissions(recipient);
+        recipient.prepare(next);
         BrainPQVault.Withdrawal memory w = ethWithdrawal();
         w.recipient = address(recipient);
-        BrainPQVault.Call memory c = BrainPQVault.Call(address(recipient), 0, "", address(recipient), 1, w.deadline);
-        (bytes memory s, bytes memory m) = signatures(c);
-        recipient.prepare(abi.encodeCall(vault.execute, (c, slhKey, s, mlKey, m)));
-        (bytes memory ws, bytes memory wm) = signatures(w);
-        vault.withdraw(w, slhKey, ws, mlKey, wm);
-        require(recipient.answer() == BrainPQVault.Reentrancy.selector && vault.nonce() == 1);
+        (bytes memory s, bytes memory m) = signatures(w);
+        vault.withdraw(w, slhKey, s, mlKey, m);
+        requireBothRefused(recipient);
         // The call was valid, and it runs once the withdrawal has ended.
         vm.prank(address(recipient));
+        (bool ok,) = address(vault).call(next[1]);
+        require(ok && vault.nonce() == 2);
+    }
+
+    function testVaultStillReceivesAssetsWhileACallRuns() public {
+        Reentrant sender = new Reentrant(vault);
+        bytes[] memory hooks = new bytes[](3);
+        hooks[0] = abi.encodeCall(vault.onERC721Received, (address(0), address(0), 0, ""));
+        hooks[1] = abi.encodeCall(vault.onERC1155Received, (address(0), address(0), 0, 0, ""));
+        hooks[2] = abi.encodeCall(
+            vault.onERC1155BatchReceived, (address(0), address(0), new uint256[](0), new uint256[](0), "")
+        );
+        sender.prepare(hooks);
+        BrainPQVault.Call memory c = BrainPQVault.Call(address(sender), 0, "", address(this), 0, block.timestamp);
+        (bytes memory s, bytes memory m) = signatures(c);
         vault.execute(c, slhKey, s, mlKey, m);
-        require(vault.nonce() == 2);
+        require(sender.answers(0) == vault.onERC721Received.selector);
+        require(sender.answers(1) == vault.onERC1155Received.selector);
+        require(sender.answers(2) == vault.onERC1155BatchReceived.selector);
+
+        Refunder refunder = new Refunder();
+        vm.deal(address(refunder), 1 ether);
+        c = BrainPQVault.Call(address(refunder), 0, abi.encodeCall(refunder.refund, ()), address(this), 1, c.deadline);
+        (s, m) = signatures(c);
+        vault.execute(c, slhKey, s, mlKey, m);
+        require(address(vault).balance == 1 ether && vault.nonce() == 2);
     }
 
     function testWithdrawalsAndCallCanFollowEachOtherInOneTransaction() public {
