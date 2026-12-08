@@ -13,6 +13,7 @@ import {
   http,
   keccak256,
   toHex,
+  withRetry,
   zeroHash,
 } from 'viem';
 import { networkFor } from '../../web/src/network.mjs';
@@ -50,6 +51,24 @@ async function artifact(name) {
   return JSON.parse(await readFile(url, 'utf8'));
 }
 
+export async function getDeploymentCode(client, address, receipt) {
+  const read = () => client.getCode({ address, blockNumber: receipt?.blockNumber });
+  if (receipt?.status !== 'success') return read();
+  // An RPC may serve the receipt before all of its nodes can read that block's state.
+  try {
+    return await withRetry(async () => {
+      const code = await read();
+      assert.ok(code && code !== '0x', 'Empty code at the deployment block');
+      return code;
+    }, { retryCount: 5, delay: ({ count }) => 500 * 2 ** count });
+  } catch (cause) {
+    throw new Error(
+      `Transaction ${receipt.transactionHash} succeeded at block ${receipt.blockNumber}, but the RPC could not read the code at ${address} there. Retry verification.`,
+      { cause },
+    );
+  }
+}
+
 async function checkedContract(client, name, hash, compiled, args = []) {
   const [receipt, tx] = await Promise.all([
     client.getTransactionReceipt({ hash }),
@@ -65,16 +84,15 @@ async function checkedContract(client, name, hash, compiled, args = []) {
     assert.equal(keccak256(input), pinned.initCodeHash, name + ' build differs from the pinned init code');
     assert.equal(tx.input, concat([pinned.salt, input]), name + ' salt or constructor data differs');
     assert.equal(getCreate2Address({ from: plan.proxy, salt: pinned.salt, bytecode: input }), address);
-    const proxy = await client.getCode({ address: plan.proxy, blockNumber: receipt.blockNumber });
-    assert.ok(proxy && keccak256(proxy) === plan.proxyCodeHash, 'CREATE2 deployer runtime differs');
+    const proxy = await getDeploymentCode(client, plan.proxy, receipt);
+    assert.equal(keccak256(proxy), plan.proxyCodeHash, 'CREATE2 deployer runtime differs');
   } else {
     assert.equal(address, getContractAddress({ from: tx.from, nonce: BigInt(tx.nonce) }));
     assert.equal(tx.input, input, name + ' creation bytecode or constructor arguments differ');
   }
   const block = await client.getBlock({ blockNumber: receipt.blockNumber });
   assert.equal(block.hash, receipt.blockHash, name + ' receipt is outside the canonical chain');
-  const code = await client.getCode({ address, blockNumber: receipt.blockNumber });
-  assert.ok(code && code !== '0x', name + ' has no runtime code');
+  const code = await getDeploymentCode(client, address, receipt);
   const codeHash = keccak256(code);
   if (tx.to) {
     assert.equal(codeHash, pinned.runtimeCodeHash, name + ' deployed runtime differs');

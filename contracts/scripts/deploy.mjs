@@ -8,7 +8,7 @@ import { concat, createPublicClient, createWalletClient, encodeDeployData, forma
 import { privateKeyToAccount } from 'viem/accounts';
 import { networkFor, transactionGas } from '../../web/src/network.mjs';
 import plan from './mainnet-create2.json' with { type: 'json' };
-import { deploymentSettings, publishManifest, verifyDeployment } from './verify-deployment.mjs';
+import { deploymentSettings, getDeploymentCode, publishManifest, verifyDeployment } from './verify-deployment.mjs';
 
 const contracts = fileURLToPath(new URL('../', import.meta.url));
 
@@ -47,6 +47,13 @@ async function buildPlan() {
   }));
 }
 
+export async function matchesDeployment(client, step, receipt) {
+  const code = await getDeploymentCode(client, step.address, receipt);
+  if (!code || code === '0x') return false;
+  assert.equal(keccak256(code), step.runtimeCodeHash, 'Unexpected runtime at ' + step.address);
+  return true;
+}
+
 async function deploy() {
   const [target, ...extra] = process.argv.slice(2);
   assert.ok(!extra.length, 'Choose one deployment network');
@@ -57,15 +64,9 @@ async function deploy() {
   const steps = await buildPlan();
   const client = createPublicClient(settings);
   assert.equal(await client.getChainId(), chain.id, 'RPC chain ID does not match ' + chain.name);
-  const verifiedCode = async (address, expectedHash) => {
-    const code = await client.getCode({ address });
-    if (!code || code === '0x') return false;
-    assert.equal(keccak256(code), expectedHash, 'Unexpected runtime at ' + address);
-    return true;
-  };
-  assert.ok(await verifiedCode(plan.proxy, plan.proxyCodeHash), 'Canonical CREATE2 deployer is missing');
+  assert.ok(await matchesDeployment(client, { address: plan.proxy, runtimeCodeHash: plan.proxyCodeHash }), 'Canonical CREATE2 deployer is missing');
   // Check the entire build and every occupied address before the first transaction.
-  const existing = await Promise.all(steps.map(step => verifiedCode(step.address, step.runtimeCodeHash)));
+  const existing = await Promise.all(steps.map(step => matchesDeployment(client, step)));
   const records = join(contracts, 'deployments', target);
   let wallet;
   if (existing.includes(false)) {
@@ -81,7 +82,7 @@ async function deploy() {
     console.log('%s (%s) · deployer %s · gas in %s', chain.name, chain.id, account.address, chain.nativeCurrency.symbol);
   }
   for (const [index, step] of steps.entries()) {
-    if (existing[index] || await verifiedCode(step.address, step.runtimeCodeHash)) {
+    if (existing[index] || await matchesDeployment(client, step)) {
       console.log('%s already verified at %s', step.name, step.address);
       continue;
     }
@@ -94,6 +95,13 @@ async function deploy() {
     }
     const lookup = hash => client.request({ method: 'eth_getTransactionByHash', params: [hash] });
     let previous = record && await lookup(record.hash);
+    if (previous?.blockHash) {
+      const receipt = await client.getTransactionReceipt({ hash: record.hash });
+      if (await matchesDeployment(client, step, receipt)) {
+        console.log('%s already verified at %s', step.name, step.address);
+        continue;
+      }
+    }
     if (!record || previous?.blockHash) {
       const call = { account: wallet.account.address, to: plan.proxy, data: step.data };
       const result = await client.call(call);
@@ -128,7 +136,7 @@ async function deploy() {
     }
     const receipt = await client.waitForTransactionReceipt({ hash, timeout: 300_000 });
     // Another sender may have deployed identical code while our transaction was pending.
-    assert.ok(await verifiedCode(step.address, step.runtimeCodeHash), step.name + ' did not deploy: ' + receipt.transactionHash);
+    assert.ok(await matchesDeployment(client, step, receipt), step.name + ' transaction reverted: ' + receipt.transactionHash);
     console.log('%s confirmed at %s · %s', step.name, step.address, receipt.transactionHash);
   }
   // An independent deployment may already occupy a pinned address. Require its original
