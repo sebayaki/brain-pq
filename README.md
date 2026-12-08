@@ -6,11 +6,11 @@ An EVM vault you recover from a passphrase. **Every withdrawal requires two post
 
 [Open BrainPQ](https://brainpq.sebayaki.com/) · [Security model](#security-model) · [Build and verify](#build-and-verify)
 
-</div>
-
 https://github.com/user-attachments/assets/8eb68981-dc83-4710-b86e-07048764a4ef
 
 [Download the demo (MP4, 48 seconds)](demo.mp4?raw=true)
+
+</div>
 
 **Unaudited research preview. Use at your own risk.** Review the code and verify the deployment before depositing.
 

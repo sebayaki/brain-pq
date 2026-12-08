@@ -563,6 +563,18 @@ textarea::placeholder {
   gap: 8px;
   font-size: 11px;
 }
+.build-state > span {
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+}
+.build-state a {
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: 8px;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .research-dot {
   width: 6px;
   height: 6px;
@@ -756,6 +768,15 @@ dialog p {
     font-size: 10px;
     gap: 6px;
   }
+}
+@media (max-width: 420px) {
+  .footer-author {
+    grid-row: 2;
+    margin-inline-start: 0;
+    justify-self: start;
+  }
+  .footer-link { justify-self: end; }
+  .release-version { grid-area: 1 / 2; }
 }
 @media (max-width: 365px) {
   .frame {
