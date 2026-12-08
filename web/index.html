@@ -141,8 +141,7 @@
         </form>
         <div id="key-output" class="progress-state" hidden>
           <h3 tabindex="-1">Deriving your vault keys</h3>
-          <p id="progress-stage" role="status">Preparing your passphrase</p>
-          <progress max="100" value="0" aria-label="Key recovery progress"></progress>
+          <key-derivation-progress></key-derivation-progress>
           <button type="button" class="secondary" data-lock>Cancel</button>
         </div>
       </div>
@@ -188,7 +187,7 @@
     <form id="donation-form">
       <div class="donation-label"><label for="donation-amount">Tip amount</label><span><i data-icon="eth"></i>Ethereum mainnet</span></div>
       <div class="donation-input"><input id="donation-amount" inputmode="decimal" type="text" required maxlength="78" placeholder="0.00" aria-label="Tip amount in ETH" autocomplete="off"><span>ETH</span></div>
-      <button id="donation-submit" class="primary" type="submit">Review in wallet <i data-icon="arrow"></i></button>
+      <button id="donation-submit" class="primary" type="submit"><span role="status">Review in wallet</span><i data-icon="arrow"></i><i class="pf-spinner" aria-hidden="true"></i></button>
     </form>
     <p class="donation-status" role="status" id="donation-status"></p>
   </div>

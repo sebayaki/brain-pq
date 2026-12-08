@@ -4,7 +4,7 @@ import { initWorkspace } from './workspace.mjs';
 import { NETWORK } from './network.mjs';
 import { checkedAddress } from './chain.mjs';
 import { icon } from './icons.mjs';
-import { ARGON2ID, ARGON2ID_MIB, SCRYPT, SCRYPT_MIB } from './recovery-profile.mjs';
+import './key-derivation-progress.mjs';
 import { initKeyFlow } from './key-flow.mjs';
 import { initResistance } from './resistance.mjs';
 
@@ -179,19 +179,7 @@ function lock() {
 }
 function showProgress(stage, fraction = 0) {
   flow.update(stage, fraction);
-  const labels = {
-    scrypt: `scrypt · ${SCRYPT_MIB} MiB · ${SCRYPT.p} independent jobs`,
-    argon2id: `Argon2id · ${ARGON2ID_MIB} MiB · ${ARGON2ID.t} passes`,
-    slh: 'Deriving hash-based key',
-    ml: 'Deriving lattice-based key',
-  };
-  const label = labels[stage];
-  const current = $('progress-stage');
-  if (current.textContent !== label) current.textContent = label;
-  const progress = output.querySelector('progress');
-  progress.setAttribute('aria-label', label);
-  if (stage === 'scrypt' || stage === 'argon2id') progress.value = Math.floor(fraction * 100);
-  else progress.removeAttribute('value');
+  output.querySelector('key-derivation-progress').update(stage, fraction);
 }
 output.addEventListener('click', (e) => {
   if (e.target.closest('[data-lock]')) {
@@ -226,7 +214,7 @@ function startWorker() {
   return new Worker(workerURL);
 }
 // Re-derive in a disposable worker so a typo cannot replace the unlocked signing keys.
-async function verifyRecovery(passphrase, email, signal) {
+async function verifyRecovery(passphrase, email, signal, onProgress) {
   signal.throwIfAborted();
   const check = startWorker();
   let cancel;
@@ -235,7 +223,9 @@ async function verifyRecovery(passphrase, email, signal) {
       cancel = () => reject(signal.reason);
       signal.addEventListener('abort', cancel, { once: true });
       check.onmessage = ({ data }) => {
-        if (data.type === 'derived') {
+        if (signal.aborted) return;
+        if (data.type === 'progress') onProgress(data.stage, data.fraction);
+        else if (data.type === 'derived') {
           resolve({ slhKeyHash: data.slhKeyHash, mlKeyHash: data.mlKeyHash, mlKey: data.mlKey });
         } else if (data.type === 'error') {
           reject(new Error(data.message));

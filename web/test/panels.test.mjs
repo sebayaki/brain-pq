@@ -82,6 +82,14 @@ test('asks for fresh recovery inputs and explicit loss acknowledgement before wa
   const pending = panelMarkup({ ...creating, pending: 'Checking your vault address…' });
   assert.doesNotMatch(pending, /data-form="recovery"/);
   assert.match(pending, /data-action="close-dialog"/);
+  assert.match(pending, /<key-derivation-progress>/);
+  assert.doesNotMatch(html, /<key-derivation-progress>/);
+  const hash = '0x' + 'de'.repeat(32);
+  const submitted = panelMarkup({ ...creating, dialog: null, walletOperation: 'create',
+    pending: 'Waiting for confirmation on Sepolia…', createHash: hash });
+  assert.match(submitted, /pf-creation-main[\s\S]*?pf-wallet-status[\s\S]*?Waiting for confirmation on Sepolia/);
+  assert.ok(submitted.includes('/tx/' + hash));
+  assert.doesNotMatch(submitted, /Ready to create|data-action="create"|class="pf-status"/);
   const retry = panelMarkup({ ...creating, dialogError: 'These inputs recover a different vault address.' });
   assert.match(retry, /role="alert"/);
   assert.match(retry, /data-action="start-over"/);
@@ -106,6 +114,9 @@ test('an unlocked vault shows the selected token amount from review through conf
     },
   };
   const render = (state) => panelMarkup({ ...session, ...state });
+  const waiting = render({ signed: request, walletOperation: 'withdraw', pending: 'Approve in wallet…' });
+  assert.match(waiting, /pf-action-row"><div class="pf-wallet-status" role="status">/);
+  assert.doesNotMatch(waiting, /data-action="broadcast"|class="pf-status"/);
   const preparing = render({ draft, pending: 'Preparing transfer…', transferStep: 'prepare' });
   assert.match(preparing, /data-form="prepare"[\s\S]*?pf-busy-button[^>]*disabled[\s\S]*?Preparing review…/);
   assert.doesNotMatch(preparing, /class="pf-status"/);

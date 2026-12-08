@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-import { toHex } from 'viem';
+import { createPublicClient, http, toHex } from 'viem';
 import { mainnet } from 'viem/chains';
 import { baseUnits } from './transfer-request.mjs';
-import { createWalletDiscovery, connectWallet, ensureWalletNetwork, walletErrorMessage } from './wallets.mjs';
+import { createWalletDiscovery, connectWallet, ensureWalletNetwork, walletErrorMessage, withWalletStatus } from './wallets.mjs';
 import { chooseWallet } from './wallet-picker.mjs';
 
 export const RECIPIENT = '0x980Cd99311f3b3264f5dfdCE33D204A8d6d492E4';
@@ -31,10 +31,12 @@ export function initDonation(dialog) {
   const form = find('donation-form');
   const amount = find('donation-amount');
   const submit = find('donation-submit');
+  const label = submit.querySelector('span');
+  const copy = find('copy-recipient');
   let action;
   address.textContent = RECIPIENT;
 
-  find('copy-recipient').addEventListener('click', async () => {
+  copy.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(RECIPIENT);
       status.textContent = 'Address copied.';
@@ -53,6 +55,9 @@ export function initDonation(dialog) {
   });
   dialog.addEventListener('close', () => {
     action?.abort();
+    action = null;
+    submit.disabled = copy.disabled = amount.readOnly = false;
+    label.textContent = 'Review in wallet';
     form.reset();
     amount.setCustomValidity('');
     status.textContent = '';
@@ -73,7 +78,8 @@ export function initDonation(dialog) {
     const { signal } = action;
     const registry = createWalletDiscovery();
     amount.readOnly = true;
-    submit.disabled = true;
+    submit.disabled = copy.disabled = true;
+    label.textContent = 'Choose a wallet…';
     status.textContent = '';
     try {
       const wallet = await chooseWallet(registry, {
@@ -81,28 +87,46 @@ export function initDonation(dialog) {
         paymentLink: `https://link.metamask.io/send/${RECIPIENT}@1?value=${wei}`,
       });
       if (!wallet || signal.aborted) return;
-      status.textContent = `Review your ${entered} ETH tip in ${wallet.name}.`;
-      const hash = await requestDonation(wallet.provider, wei, signal);
-      if (!signal.aborted) {
-        form.reset();
-        status.textContent = 'Thank you! Your tip was submitted.';
-        if (/^0x[0-9a-f]{64}$/i.test(hash)) {
-          const link = document.createElement('a');
-          link.href = 'https://etherscan.io/tx/' + hash;
-          link.textContent = 'View transaction';
-          link.target = '_blank';
-          link.rel = 'noreferrer';
-          status.append(' ', link);
+      const provider = withWalletStatus(wallet, 'Ethereum mainnet', (message) => {
+        if (!signal.aborted) label.textContent = message;
+      });
+      const hash = await requestDonation(provider, wei, signal);
+      if (signal.aborted) return;
+      if (!/^0x[0-9a-f]{64}$/i.test(hash)) throw new Error('Invalid transaction hash.');
+      form.reset();
+      label.textContent = 'Waiting for confirmation…';
+      const link = document.createElement('a');
+      link.href = 'https://etherscan.io/tx/' + hash;
+      link.textContent = 'View transaction';
+      link.target = '_blank';
+      link.rel = 'noreferrer';
+      status.append('Tip submitted. ', link);
+      const reader = createPublicClient({ chain: mainnet, transport: http() });
+      try {
+        let replaced = false;
+        const receipt = await reader.waitForTransactionReceipt({
+          hash, signal, timeout: 90_000,
+          onReplaced: ({ reason }) => { replaced = reason !== 'repriced'; },
+        });
+        if (!signal.aborted) {
+          link.href = 'https://etherscan.io/tx/' + receipt.transactionHash;
+          const result = replaced ? 'Your wallet replaced the tip transaction.'
+            : receipt.status === 'success' ? 'Tip confirmed. Thank you!' : 'The transaction reverted.';
+          status.replaceChildren(result + ' ', link);
         }
+      } catch {
+        if (!signal.aborted) status.replaceChildren('Tip submitted. Check its confirmation on Etherscan. ', link);
       }
     } catch (error) {
       if (!signal.aborted) status.textContent = walletErrorMessage(error) ||
         'Check your wallet’s ETH balance and Ethereum mainnet connection before trying again.';
     } finally {
       registry.destroy();
-      amount.readOnly = false;
-      submit.disabled = false;
-      action = null;
+      if (action?.signal === signal) {
+        submit.disabled = copy.disabled = amount.readOnly = false;
+        label.textContent = 'Review in wallet';
+        action = null;
+      }
     }
   });
 }

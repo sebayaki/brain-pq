@@ -25,7 +25,7 @@ import {
   connectWallet,
   createWalletDiscovery,
   ensureWalletNetwork,
-  walletErrorMessage,
+  withWalletStatus,
 } from './wallets.mjs';
 import { chooseWallet } from './wallet-picker.mjs';
 import { authorizeTransferRequest, prepareTransferRequest } from './transfer-request.mjs';
@@ -238,7 +238,7 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
     root.removeAttribute('aria-busy');
     if (s.pending) {
       const checkingRecovery = s.dialog === 'recovery';
-      if (!s.transferStep && !checkingRecovery) root.setAttribute('aria-busy', 'true');
+      if (!s.transferStep && !s.walletOperation && !checkingRecovery) root.setAttribute('aria-busy', 'true');
       for (const el of root.querySelectorAll('button, input, select')) {
         el.disabled = el.dataset.action !== 'exit' && !(checkingRecovery && el.dataset.action === 'close-dialog');
       }
@@ -292,6 +292,7 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
       if (current()) {
         s.pending = '';
         s.transferStep = '';
+        s.walletOperation = '';
         draw(s.error || s.dialogError ? '' : focus);
       }
     }
@@ -558,8 +559,18 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
       throw new Error('This transfer has expired. Prepare a new request.');
   }
   async function confirmTransfer(s, current) {
-    const receipt = await publicClient().waitForTransactionReceipt({ hash: s.sendHash });
+    let replaced = false;
+    const receipt = await publicClient().waitForTransactionReceipt({
+      hash: s.sendHash,
+      signal: s.walletAction?.signal,
+      onReplaced: ({ reason }) => { replaced = reason !== 'repriced'; },
+    });
     if (!current()) return;
+    s.sendHash = receipt.transactionHash;
+    if (replaced) {
+      s.receipt = 'reverted';
+      throw new Error('Your wallet replaced the transaction. Check its details before preparing another transfer.');
+    }
     s.receipt = receipt.status;
     if (receipt.status !== 'success') throw new Error('The transfer reverted on Ethereum.');
     s.message = 'Transfer confirmed on Ethereum.';
@@ -574,10 +585,16 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
         throw new Error('These inputs recover a different vault address. Check spelling, spaces and the email salt, or start over with new inputs.');
       s.dialog = null;
       s.pending = 'Choose a wallet to pay for creation.';
-      draw();
     } else {
       validSigned(s, s.signed);
     }
+    s.walletOperation = create ? 'create' : 'withdraw';
+    const setStatus = (message) => {
+      if (!current()) return;
+      s.pending = message;
+      draw();
+    };
+    draw();
     const action = new AbortController();
     s.walletAction = action;
     const { signal } = action;
@@ -594,28 +611,13 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
         discovery.destroy();
       }
       if (!choice || !current()) return;
-      const { name } = choice;
-      const provider = {
-        async request(args) {
-          try {
-            return await choice.provider.request(args);
-          } catch (error) {
-            const message = walletErrorMessage(error);
-            if (message) throw new Error(message, { cause: error });
-            throw error;
-          }
-        },
-      };
-      s.pending = `Open ${name} to connect your account.`;
-      draw();
+      const provider = withWalletStatus(choice, NETWORK.name, setStatus);
       const account = await connectWallet(provider);
       if (!current()) return;
-      s.pending = `Confirm ${NETWORK.name} in ${name} if prompted.`;
-      draw();
+      setStatus(`Checking ${NETWORK.name}…`);
       await ensureWalletNetwork(provider, signal);
       if (!current()) return;
-      s.pending = `Review the ${create ? 'vault creation' : 'transfer'} in ${name}.`;
-      draw();
+      setStatus('Preparing the transaction…');
       const wallet = { account, signal };
       if (create) {
         const result = await createVault(
@@ -623,12 +625,20 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
           provider,
           confirmedKeys,
           OFFICIAL_DEPLOYMENT,
-          wallet,
+          {
+            ...wallet,
+            onSubmitted(hash) {
+              if (!current()) return;
+              s.createHash = hash;
+              setStatus(`Waiting for confirmation on ${NETWORK.name}…`);
+            },
+          },
         );
         if (!current()) return;
         s.createHash = result.hash;
         s.record = remember(result.address, result.blockNumber.toString());
         s.message = 'Vault creation confirmed.';
+        setStatus('Opening your vault…');
         await check();
       } else {
         const hash = await submitWithdrawal(
@@ -640,8 +650,7 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
         );
         if (!current()) return;
         s.sendHash = hash;
-        s.pending = 'Waiting for Ethereum confirmation…';
-        draw();
+        setStatus(`Waiting for confirmation on ${NETWORK.name}…`);
         await confirmTransfer(s, current);
       }
     } finally {
@@ -755,7 +764,11 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
           '[data-action="broadcast"]',
         );
       case 'receipt':
-        return task('Checking confirmation…', confirmTransfer);
+        return task('Checking confirmation…', async (s, current) => {
+          s.walletOperation = 'withdraw';
+          draw();
+          await confirmTransfer(s, current);
+        });
     }
   }
   root.addEventListener('click', (event) => {
@@ -799,8 +812,10 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
               s.recoveryAction = action;
               let confirmedKeys;
               try {
+                const progress = root.querySelector('key-derivation-progress');
                 const result = verifyRecovery(
                   form.elements['recovery-passphrase'].value, form.elements['recovery-email'].value, action.signal,
+                  (stage, fraction) => { if (current()) progress.update(stage, fraction); },
                 );
                 form.reset();
                 confirmedKeys = await result;

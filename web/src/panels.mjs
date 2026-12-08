@@ -153,7 +153,7 @@ function identity(s) {
       : s.absent
         ? 'Ready to create'
         : 'Verification required';
-  const primary =
+  const primary = s.walletOperation === 'create' ? walletStatus(s.pending) :
     owner && !s.verified
       ? s.absent
         ? button('Create vault', 'create', { style: 'light', mark: 'arrow' })
@@ -177,7 +177,7 @@ function identity(s) {
   if (owner && s.absent && !s.verified && !s.loading && !s.connectionError) {
     return `${heading}<section class="pf-creation" aria-label="Vault creation">
       <div class="pf-creation-main">
-        <span class="pf-creation-status">${info}</span>
+        <span class="pf-creation-status">${s.walletOperation === 'create' ? 'Vault creation' : info}</span>
         ${address}${primary}${creationLink}
       </div>
       <dl class="pf-creation-roles">
@@ -273,6 +273,10 @@ function busyButton(label) {
   return `<button type="button" class="pf-button pf-solid pf-busy-button" disabled><span class="pf-spinner" aria-hidden="true"></span>${escape(label)}</button>`;
 }
 
+function walletStatus(message) {
+  return `<div class="pf-wallet-status" role="status"><span class="pf-spinner" aria-hidden="true"></span><span>${escape(message)}</span></div>`;
+}
+
 function signingProgress(step) {
   const signingML = step === 'ml';
   const signer = (name, mark, status) => `<span class="pf-key-step" data-state="${status}">
@@ -304,8 +308,10 @@ function transfer(s) {
       seconds <= 8640000000000n ? new Date(Number(seconds) * 1000).toLocaleString() : w.deadline;
     content = `<p class="pf-send-amount">${escape(describeTransferAmount(w, p.chainId, s.draft?.asset))}</p><dl class="pf-receipt">${item('Recipient', w.recipient)}${item('From vault', p.vault)}${item('Network', NETWORK.name)}
       ${w.kind !== 0 ? item(kinds[w.kind] + ' contract', w.token) : ''}${w.kind >= 2 ? item('Token ID', w.tokenId) : ''}${item('Expires', expires)}</dl>`;
-    if (s.sendHash) {
-      content += txLink(s.sendHash);
+    if (s.sendHash) content += txLink(s.sendHash);
+    if (s.walletOperation === 'withdraw') {
+      controls = walletStatus(s.pending);
+    } else if (s.sendHash) {
       controls =
         (s.receipt ? '' : button('Check confirmation', 'receipt', { style: 'solid' })) +
         button('Done', 'cancel-transfer');
@@ -355,10 +361,10 @@ function portfolioDialog(s) {
   if (s.dialog === 'recovery') {
     title = 'Confirm vault recovery';
     const inputAttrs = 'autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"';
-    body = `<p>Re-enter your original inputs to check that they recover this vault.</p>
+    body = `<p>${s.pending ? 'Re-deriving your keys to verify this vault address.' : 'Re-enter your original inputs to check that they recover this vault.'}</p>
       <code class="pf-confirm-address">${escape(s.address)}</code>`;
     if (s.pending) {
-      body += '<p class="pf-confirm-working">Deriving both signing keys again on this device.</p>';
+      body += '<key-derivation-progress></key-derivation-progress>';
     } else {
       body += `<form data-form="recovery" autocomplete="off">
         <label class="pf-field"><span>Passphrase</span><input name="recovery-passphrase" type="password" ${inputAttrs} required autofocus></label>
@@ -395,12 +401,12 @@ function portfolioDialog(s) {
       .join('')}</ul>${button('Remove from watchlist', 'forget')}`;
   }
   return `<dialog data-dialog="${s.dialog}" class="portfolio-dialog" aria-labelledby="portfolio-dialog-title"><header><h2 id="portfolio-dialog-title">${title}</h2><button class="pf-close" aria-label="Close dialog" data-action="close-dialog" type="button">${glyph('close')}</button></header>
-    ${body}<p class="pf-dialog-status" role="${s.dialogError ? 'alert' : 'status'}" ${s.dialogError || s.pending ? '' : 'hidden'}>${escape(s.dialogError || s.pending)}</p></dialog>`;
+    ${body}<p class="pf-dialog-status" role="${s.dialogError ? 'alert' : 'status'}" ${s.dialogError || (s.pending && s.dialog !== 'recovery') ? '' : 'hidden'}>${escape(s.dialogError || s.pending)}</p></dialog>`;
 }
 export function panelMarkup(s) {
   if (s.mode === 'watch' && !s.verified) return watchLookup(s);
   const inventory = !s.mismatch && (s.verified || s.rows);
-  const feedback = s.error || (!s.transferStep && s.pending) || s.message || (!inventory && s.connectionError);
+  const feedback = s.error || (!s.transferStep && !s.walletOperation && s.pending) || s.message || (!inventory && s.connectionError);
   return `<div class="vault-workspace">${identity(s)}
     ${!s.dialog && feedback ? `<div class="pf-status" role="${s.error || s.connectionError ? 'alert' : 'status'}">${escape(feedback)}${s.connectionError && !inventory ? button('Retry', 'retry') : ''}</div>` : ''}
     ${transfer(s)}${inventory ? holdings(s) : ''}${fingerprints(s.mode === 'owner' ? s.keys : s.verified)}

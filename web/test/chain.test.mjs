@@ -281,13 +281,17 @@ test('creation sends zero ETH and requires the expected factory event on a succe
     eventName: 'VaultCreated',
     args: { vault: predicted, ...keys },
   });
-  client.waitForTransactionReceipt = async () => ({
-    status: 'success',
-    transactionHash: txHash,
-    blockNumber: 100n,
-    logs: [{ address: d.factory, topics, data: '0x' }],
-  });
-  assert.deepEqual(await createVault(client, provider, keys, d), {
+  let submittedHash;
+  client.waitForTransactionReceipt = async ({ hash }) => {
+    assert.equal(submittedHash, hash);
+    return {
+      status: 'success',
+      transactionHash: txHash,
+      blockNumber: 100n,
+      logs: [{ address: d.factory, topics, data: '0x' }],
+    };
+  };
+  assert.deepEqual(await createVault(client, provider, keys, d, { onSubmitted(hash) { submittedHash = hash; } }), {
     address: predicted,
     hash: txHash,
     blockNumber: 100n,

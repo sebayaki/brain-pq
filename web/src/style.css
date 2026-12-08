@@ -579,12 +579,17 @@ textarea::placeholder {
   font: 400 25px var(--serif);
   margin: 10px 0;
 }
-.progress-state progress {
-  width: 100%;
-  height: 6px;
-  display: block;
-  margin: 15px 0 18px;
+key-derivation-progress { display: block; margin-block: 16px 18px; }
+key-derivation-progress > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--quiet);
+  font: 14px/1.5 var(--sans);
 }
+key-derivation-progress small { font: 12px var(--mono); }
+key-derivation-progress progress { display: block; width: 100%; height: 6px; margin-top: 8px; }
 .progress-state button {
   font-size: 14px;
   color: var(--pine);
@@ -921,6 +926,8 @@ input[aria-invalid='true'] {
   pointer-events: none;
 }
 #donation-submit { width: 100%; margin-top: 14px; justify-content: space-between; }
+#donation-submit:disabled { opacity: 1; cursor: progress; }
+#donation-submit:enabled .pf-spinner, #donation-submit:disabled [data-icon] { display: none; }
 .donation-status { margin: 12px 0 0; font-size: 13px; color: var(--pine); }
 .donation-status:empty { display: none; }
 .donation-status a { text-decoration: underline; }
