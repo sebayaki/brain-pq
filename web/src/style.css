@@ -868,9 +868,10 @@ input[aria-invalid='true'] {
 }
 .donation-head .icon-btn:hover { background: #e0e8d9; }
 .donation-head h2 {
-  margin: 5px 0 8px;
-  font: 400 clamp(34px, 7vw, 44px)/1.05 var(--serif);
-  letter-spacing: -.055em;
+  margin: 5px 0 16px;
+  font: 400 clamp(34px, 7vw, 44px)/1.12 var(--serif);
+  letter-spacing: -.035em;
+  word-spacing: .1em;
 }
 .donation-head h2 em { color: var(--pine); }
 .donation-head p { margin: 0; max-width: 41ch; text-wrap: pretty; }
