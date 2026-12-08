@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { mainnet } from 'viem/chains';
@@ -29,6 +31,30 @@ test('the policy applies from the top of the page and runs only the bundled scri
   assert.deepEqual(directives.get('default-src'), ["'none'"]);
   assert.deepEqual(directives.get('script-src'), only(between('<script id="application">', '</script>')));
   assert.deepEqual(directives.get('style-src'), only(between('<style id="styles">', '</style>')));
+});
+
+test('worker changes alter the application hash and CRLF styles keep the same style hash', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'brainpq-build-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  cpSync(web, join(root, 'web'), { recursive: true });
+  for (const file of ['LICENSE', 'package.json']) cpSync(new URL('../' + file, web), join(root, file));
+  for (const dir of ['contracts', 'node_modules']) {
+    symlinkSync(fileURLToPath(new URL('../' + dir, web)), join(root, dir), 'junction');
+  }
+  const css = join(root, 'web/src/style.css');
+  writeFileSync(css, readFileSync(css, 'utf8').replace(/\r?\n/g, '\r\n'));
+  let previousScript = directives.get('script-src')[0];
+  for (const name of [null, 'key-worker', 'strength-worker']) {
+    if (name) writeFileSync(join(root, 'web/src/' + name + '.mjs'), '\nself.close();\n', { flag: 'a' });
+    execFileSync(process.execPath, [join(root, 'web/build.mjs')]);
+    const built = readFileSync(join(root, 'dist/index.html'), 'utf8');
+    const [, script, style] = built.match(/script-src ('sha256-[^']+'); style-src ('sha256-[^']+')/);
+    if (name) assert.notEqual(script, previousScript, name);
+    else assert.equal(built, html, 'CRLF input produces the same standalone client');
+    assert.equal(style, directives.get('style-src')[0]);
+    assert.ok(!built.includes('\r'));
+    previousScript = script;
+  }
 });
 
 test('the page has no other script, stylesheet, inline style or event handler for the policy to block', () => {

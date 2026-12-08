@@ -218,7 +218,7 @@ function restoreEntry(message) {
 }
 function startWorker() {
   workerURL ??= URL.createObjectURL(
-    new Blob([$('key-worker').textContent], { type: 'text/javascript' }),
+    new Blob([KEY_WORKER_SOURCE], { type: 'text/javascript' }),
   );
   return new Worker(workerURL);
 }
@@ -322,8 +322,6 @@ document.addEventListener('click', (e) => {
       TEMPLATE: $('offline-template').textContent,
       MARK: document.querySelector('.brand img').getAttribute('src'),
       STYLES: $('styles').textContent,
-      WORKER: $('key-worker').textContent,
-      ESTIMATOR: $('strength-worker').textContent,
       APP: $('application').textContent,
       NOTICES: document
         .querySelector('.license-notes')
