@@ -316,7 +316,7 @@ document.addEventListener('click', (e) => {
     const parts = {
       TEMPLATE: $('offline-template').textContent,
       MARK: document.querySelector('.brand img').getAttribute('src'),
-      STYLES: document.querySelector('head style').textContent,
+      STYLES: $('styles').textContent,
       WORKER: $('key-worker').textContent,
       ESTIMATOR: $('strength-worker').textContent,
       APP: $('application').textContent,
