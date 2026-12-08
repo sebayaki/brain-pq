@@ -16,20 +16,37 @@ interface TestVm {
     function warp(uint256 newTimestamp) external;
 }
 
-/// Moves balances like a token but answers false, so a withdrawal treats every transfer as failed.
-contract FalseReturningToken {
+abstract contract TestTokenBalances {
     mapping(address => uint256) public balanceOf;
 
-    constructor() {
-        balanceOf[msg.sender] = 100;
+    function mint(address to, uint256 amount) external {
+        balanceOf[to] += amount;
     }
 
-    function transfer(address to, uint256 amount) external returns (bool) {
-        // Fails without revert data, like the empty answer of a token that returns nothing on success.
+    function _transfer(address to, uint256 amount) internal {
+        // An insufficient balance reverts with empty data.
         require(balanceOf[msg.sender] >= amount);
         balanceOf[msg.sender] -= amount;
         balanceOf[to] += amount;
-        return false;
+    }
+}
+
+contract BoolReturningToken is TestTokenBalances {
+    bool private immutable result;
+
+    constructor(bool result_) {
+        result = result_;
+    }
+
+    function transfer(address to, uint256 amount) external returns (bool) {
+        _transfer(to, amount);
+        return result;
+    }
+}
+
+contract NoReturnToken is TestTokenBalances {
+    function transfer(address to, uint256 amount) external {
+        _transfer(to, amount);
     }
 }
 
@@ -244,17 +261,39 @@ contract BrainPQTest is PreparedKeyFixture {
         require(vault.nonce() == 1 && address(recipient).balance == 1 ether && address(vault).balance == 1 ether);
     }
 
-    function testTokenTransferThatRevertsOrReturnsFalseFailsTheWithdrawal() public {
-        FalseReturningToken token = new FalseReturningToken();
-        BrainPQVault.Withdrawal memory w = BrainPQVault.Withdrawal(
+    function tokenWithdrawal(TestTokenBalances token) private view returns (BrainPQVault.Withdrawal memory) {
+        return BrainPQVault.Withdrawal(
             BrainPQVault.AssetKind.ERC20, address(token), RECIPIENT, 60, 0, 0, block.timestamp + 1 days
         );
+    }
+
+    function testERC20WithdrawalAcceptsTrueReturn() public {
+        checkSuccessfulTokenWithdrawal(new BoolReturningToken(true));
+    }
+
+    function testERC20WithdrawalAcceptsEmptyReturnData() public {
+        checkSuccessfulTokenWithdrawal(new NoReturnToken());
+    }
+
+    function checkSuccessfulTokenWithdrawal(TestTokenBalances token) private {
+        token.mint(address(vault), 100);
+        BrainPQVault.Withdrawal memory w = tokenWithdrawal(token);
+        (bytes memory s, bytes memory m) = signatures(w);
+        vault.withdraw(w, slhKey, s, mlKey, m);
+        require(token.balanceOf(RECIPIENT) == 60);
+        require(token.balanceOf(address(vault)) == 40);
+        require(vault.nonce() == 1);
+    }
+
+    function testTokenTransferThatRevertsOrReturnsFalseFailsTheWithdrawal() public {
+        BoolReturningToken token = new BoolReturningToken(false);
+        BrainPQVault.Withdrawal memory w = tokenWithdrawal(token);
         (bytes memory s, bytes memory m) = signatures(w);
         // The vault holds none of the token yet, so the transfer reverts.
         vm.expectRevert(BrainPQVault.TransferFailed.selector);
         vault.withdraw(w, slhKey, s, mlKey, m);
         // Now the tokens would move, but the token answers that they did not.
-        token.transfer(address(vault), 60);
+        token.mint(address(vault), 60);
         vm.expectRevert(BrainPQVault.TransferFailed.selector);
         vault.withdraw(w, slhKey, s, mlKey, m);
         require(vault.nonce() == 0 && token.balanceOf(address(vault)) == 60);
