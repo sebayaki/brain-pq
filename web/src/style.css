@@ -563,9 +563,6 @@ textarea::placeholder {
   gap: 8px;
   font-size: 11px;
 }
-.foot-divider {
-  color: #9aab92;
-}
 .research-dot {
   width: 6px;
   height: 6px;

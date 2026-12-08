@@ -42,7 +42,6 @@ const workspace = initWorkspace({
   },
 });
 function renderNetwork(network) {
-  $('footer-network').textContent = network.name + (network.testnet ? ' testnet' : '');
   $('watch-network').innerHTML = networkPicker(network);
   $('saved').hidden = !workspace.hasSaved();
 }
