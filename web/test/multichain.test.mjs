@@ -10,6 +10,7 @@ import { lookupOwnerVault, predictVault, publicClient, withdrawalDigest } from '
 import { searchVaults } from '../src/vault-search.mjs';
 import { assetsForNetwork } from '../src/balances.mjs';
 import { panelMarkup } from '../src/panels.mjs';
+import { initWorkspace } from '../src/workspace.mjs';
 
 const keys = { slhKeyHash: toHex(1n, { size: 32 }), mlKeyHash: toHex(2n, { size: 32 }) };
 const deployment = deploymentFor(1);
@@ -57,6 +58,37 @@ test('holds an undeployed address back until the selected factory reproduces the
   assert.ok(verified.includes(predicted));
   assert.match(verified, /before depositing/);
   assert.ok(verified.indexOf('class="chain-trigger"') < verified.indexOf('data-action="create"'));
+});
+
+test('switching networks keeps a watched vault as the target for recovery and retry', async (t) => {
+  Object.assign(globalThis, { window: new EventTarget(), document: new EventTarget(), location: { protocol: 'file:' } });
+  t.after(() => {
+    delete globalThis.window;
+    delete globalThis.document;
+    delete globalThis.location;
+  });
+  const handlers = new Map();
+  const root = {
+    addEventListener: (type, handler) => handlers.set(type, handler),
+    contains: el => !!el, querySelector: () => null, removeAttribute() {}, replaceChildren() {},
+  };
+  let retried;
+  const workspace = initWorkspace({ root, getKeys: () => keys, onUnlock: address => { retried = address; } });
+  const target = predictVault({ ...keys, slhKeyHash: hash }, deployment);
+  assert.notEqual(target, predicted);
+  workspace.openKeys(target);
+  for (const next of [networkFor('bnb'), networkFor('ethereum')]) {
+    await workspace.changeNetwork(next);
+    assert.equal(workspace.network.id, next.id);
+    assert.match(root.innerHTML, /data-action="retry-unlock"/);
+    assert.doesNotMatch(root.innerHTML, /data-action="(?:create|copy|send)"/);
+  }
+  handlers.get('click')({ target: { closest: () => ({ dataset: { action: 'retry-unlock' } }) } });
+  assert.equal(retried, target);
+
+  workspace.openKeys(predicted);
+  await workspace.changeNetwork(networkFor('base'));
+  assert.doesNotMatch(root.innerHTML, /data-action="retry-unlock"/);
 });
 
 test('routes clients, gas currencies, explorers and withdrawal signatures by chain ID', () => {

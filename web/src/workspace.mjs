@@ -620,7 +620,7 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
     try { localStorage.setItem('brainpq.network', String(network.id)); } catch { /* Session selection still works. */ }
     onNetwork?.(network);
     if (!prev) return;
-    if (prev.mode === 'owner') openKeys('', false);
+    if (prev.mode === 'owner') openKeys(prev.expectedAddress, false);
     else openWatch(prev.address, false);
     session.foundChains = [...prev.foundChains];
     session.userSelected = userSelected;
