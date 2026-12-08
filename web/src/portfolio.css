@@ -156,6 +156,14 @@
   color: #ffe1aa;
   font: 13px/1.5 var(--sans);
 }
+.pf-address-notice a {
+  margin-inline-start: 0.25em;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  white-space: nowrap;
+  outline-color: currentColor;
+}
 .pf-address > span,
 .pf-native > span {
   display: block;

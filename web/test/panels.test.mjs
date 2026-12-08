@@ -31,7 +31,7 @@ test('shows the unaudited preview warning below the vault address and describes 
     const warning = html.match(/<p[^>]+id="vault-address-risk"[^>]*>.*?<\/p>/s);
     assert.ok(warning);
     assert.match(warning[0], /Unaudited research preview\./);
-    assert.match(warning[0], /Use it at your own risk\./);
+    assert.match(warning[0], /Use it at your own risk\. <a href="https:\/\/github\.com\/sebayaki\/brain-pq" target="_blank" rel="noreferrer">Review codebase<\/a>/);
     const addressIndex = html.indexOf(`<code>${address}</code>`);
     const copyIndex = html.indexOf('data-action="copy"');
     assert.ok(addressIndex >= 0 && addressIndex < copyIndex && copyIndex < warning.index);
