@@ -10,6 +10,8 @@ import {MLDSAKey} from "../src/MLDSAKey.sol";
 interface MLFixtureReader {
     function expectRevert(bytes4 selector) external;
     function readFileBinary(string calldata path) external view returns (bytes memory);
+    function readFile(string calldata path) external view returns (string memory);
+    function parseJsonBytes32(string calldata json, string calldata key) external pure returns (bytes32);
 }
 
 contract MLDSA44Test is PreparedKeyFixture {
@@ -32,9 +34,8 @@ contract MLDSA44Test is PreparedKeyFixture {
     }
 
     function testPreparedCommitmentMatchesIndependentPython() public view {
-        require(
-            keccak256(this.prepare(wireKey())) == 0xb3938d64d601eae04dfd643aeb4eeec71bf0e5ea6d0aae8862fe49b12d690891
-        );
+        string memory vector = vm.readFile("test/fixtures/mldsa44-commitment.json");
+        require(keccak256(this.prepare(wireKey())) == vm.parseJsonBytes32(vector, ".preparedKeyHash"));
     }
 
     function testRejectsDegeneratePublicKeys() public {

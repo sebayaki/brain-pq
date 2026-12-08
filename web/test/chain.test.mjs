@@ -3,6 +3,7 @@ import { mlKeyCommitment, prepareMLKey } from '../src/prepared-ml-key.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import mlCommitmentVector from '../../contracts/test/fixtures/mldsa44-commitment.json' with { type: 'json' };
 import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
 import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
 import {
@@ -59,6 +60,12 @@ test('prepared key commitment matches the independent Python fixture', () => {
   for (const byte of ['00', 'ff']) assert.throws(() => prepareMLKey('0x' + byte.repeat(1312)), /registration/);
 });
 const keys = { mlKey: proofs.mlKey, slhKeyHash: keccak256(proofs.slhKey), mlKeyHash: mlKeyCommitment(proofs.mlKey) };
+
+test('browser and Solidity match the same prepared ML public key commitment', async () => {
+  const keyAndSignature = await readFile(new URL('../../contracts/test/fixtures/mldsa44.bin', import.meta.url));
+  const rawPublicKey = keyAndSignature.subarray(0, 1312);
+  assert.equal(mlKeyCommitment(bytesToHex(rawPublicKey)), mlCommitmentVector.preparedKeyHash);
+});
 
 test('matches the independently signed Solidity fork withdrawal digest', () => {
   assert.equal(withdrawalDigest(vault, withdrawal, 1), reference);
