@@ -16,6 +16,7 @@ import {
   zeroHash,
 } from 'viem';
 import { sepolia } from 'viem/chains';
+import plan from './mainnet-create2.json' with { type: 'json' };
 
 async function artifact(name) {
   const url = new URL(`../out/${name}.sol/${name}.json`, import.meta.url);
@@ -28,25 +29,37 @@ async function checkedContract(client, name, hash, compiled, args = []) {
     client.getTransaction({ hash }),
   ]);
   assert.equal(receipt.status, 'success', name + ' deployment failed');
-  assert.equal(tx.to, null, name + ' must be a direct contract creation');
-  assert.equal(
-    getAddress(receipt.contractAddress),
-    getContractAddress({ from: tx.from, nonce: BigInt(tx.nonce) }),
-  );
   const input = encodeDeployData({ abi: compiled.abi, bytecode: compiled.bytecode.object, args });
-  assert.equal(tx.input, input, name + ' creation bytecode or constructor arguments differ');
+  const pinned = plan.contracts[name];
+  const address = tx.to ? pinned.address : getAddress(receipt.contractAddress);
+  if (tx.to) {
+    assert.equal(getAddress(tx.to), plan.proxy, name + ' used an unexpected CREATE2 deployer');
+    assert.equal(tx.value, 0n, name + ' deployment transferred value');
+    assert.equal(keccak256(input), pinned.initCodeHash, name + ' build differs from the pinned init code');
+    assert.equal(tx.input, concat([pinned.salt, input]), name + ' salt or constructor data differs');
+    assert.equal(getCreate2Address({ from: plan.proxy, salt: pinned.salt, bytecode: input }), address);
+    const proxy = await client.getCode({ address: plan.proxy, blockNumber: receipt.blockNumber });
+    assert.ok(proxy && keccak256(proxy) === plan.proxyCodeHash, 'CREATE2 deployer runtime differs');
+  } else {
+    assert.equal(address, getContractAddress({ from: tx.from, nonce: BigInt(tx.nonce) }));
+    assert.equal(tx.input, input, name + ' creation bytecode or constructor arguments differ');
+  }
   const block = await client.getBlock({ blockNumber: receipt.blockNumber });
   assert.equal(block.hash, receipt.blockHash, name + ' receipt is outside the canonical chain');
-  const address = getAddress(receipt.contractAddress);
   const code = await client.getCode({ address, blockNumber: receipt.blockNumber });
+  assert.ok(code && code !== '0x', name + ' has no runtime code');
+  const codeHash = keccak256(code);
+  if (tx.to) {
+    assert.equal(codeHash, pinned.runtimeCodeHash, name + ' deployed runtime differs');
+    return { address, codeHash, block: receipt.blockNumber };
+  }
   // Replay constructor arguments, including immutable addresses and the helper runtime.
   // Use the deployment gas limit so state creation has the same budget.
   const expected = args.length
     ? (await client.call({ data: input, gas: tx.gas, blockNumber: receipt.blockNumber })).data
     : compiled.deployedBytecode.object;
-  assert.ok(code && expected && code !== '0x', name + ' has no runtime code');
   assert.equal(code, expected, name + ' runtime differs from the local build');
-  return { address, codeHash: keccak256(code), block: receipt.blockNumber };
+  return { address, codeHash, block: receipt.blockNumber };
 }
 
 export async function verifySepoliaDeployment(client, hashes) {
@@ -56,11 +69,11 @@ export async function verifySepoliaDeployment(client, hashes) {
   );
   const helperRuntime = '0x' + (await readFile(new URL('../src/vendor/fireblocks/f1600_170.hex', import.meta.url), 'utf8')).trim();
   const [slh, helper] = await Promise.all([
-    checkedContract(client, 'SLH-DSA verifier', hashes[0], slhBuild),
-    checkedContract(client, 'Keccak helper', hashes[1], helperBuild, [helperRuntime]),
+    checkedContract(client, 'SLHDSA128s', hashes[0], slhBuild),
+    checkedContract(client, 'KeccakHelper', hashes[1], helperBuild, [helperRuntime]),
   ]);
-  const ml = await checkedContract(client, 'ML-DSA verifier', hashes[2], mlBuild, [helper.address]);
-  const f = await checkedContract(client, 'Factory', hashes[3], factoryBuild, [
+  const ml = await checkedContract(client, 'MLDSA44', hashes[2], mlBuild, [helper.address]);
+  const f = await checkedContract(client, 'BrainPQFactory', hashes[3], factoryBuild, [
     slh.address,
     ml.address,
   ]);

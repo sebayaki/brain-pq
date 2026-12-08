@@ -6,11 +6,12 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { concat, createPublicClient, createWalletClient, encodeDeployData, getAddress, getCreate2Address, http, keccak256, parseTransaction, recoverTransactionAddress } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { arbitrum, arc, avalanche, base, bsc, mainnet, optimism, polygon, robinhood } from 'viem/chains';
+import { arbitrum, arc, avalanche, base, bsc, mainnet, optimism, polygon, robinhood, sepolia } from 'viem/chains';
 import plan from './mainnet-create2.json' with { type: 'json' };
 
 const networks = new Map([
   ['ethereum', [mainnet, 'https://ethereum-rpc.publicnode.com']],
+  ['sepolia', [sepolia, 'https://ethereum-sepolia-rpc.publicnode.com']],
   ['base', [base]],
   ['arbitrum', [arbitrum]],
   ['optimism', [optimism]],
