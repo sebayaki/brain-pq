@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="388" height="276" viewBox="0 0 388 276" role="img" aria-labelledby="title desc">
+  <title id="title">Derive two keys</title>
+  <desc id="desc">On the device, a passphrase and optional email salt pass through scrypt using 512 MiB, then Argon2id using 352 MiB. HKDF-SHA-256 derives a separate seed for each signing key.</desc>
+
+  <rect x="4.5" y="4.5" width="379" height="267" rx="16" fill="#faf9f3" stroke="#c8d1c5"/>
+  <path d="M5 216h378v39a16 16 0 0 1-16 16H21a16 16 0 0 1-16-16z" fill="#eaf0e5"/>
+  <text x="28" y="49" fill="#20382c" font-family="Baskervville, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif" font-size="29" letter-spacing="-.8">Derive two keys</text>
+  <path d="M28 68h332m-332 148h332" fill="none" stroke="#c8d1c5"/>
+
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M44 111v18m0 28v20m0 27v23" stroke="#9eafa0" stroke-width="1.4"/>
+    <g stroke="#235e49" stroke-width="1.7">
+      <rect x="28.5" y="88" width="31" height="19" rx="4" fill="#f4f6ee"/>
+      <path d="M51 93v9"/>
+      <g fill="#235e49" stroke="none">
+        <circle cx="34.5" cy="97.5" r="1.4"/><circle cx="40" cy="97.5" r="1.4"/><circle cx="45.5" cy="97.5" r="1.4"/>
+      </g>
+      <path d="M28.5 138h5c9 0 12 14 21 14h5m-31 0h5c9 0 12-14 21-14h5"/>
+      <path d="M28.5 145h5c8 0 13-5 21-5h5" stroke="#688774" stroke-width="1.2"/>
+      <path d="m29 196 15 7 15-7m-30-5 15 7 15-7"/>
+      <path d="m29 186 15-7 15 7-15 7z" fill="#e2ebdd"/>
+      <path d="M33 244h4c7 0 8-7 14-7h4m-18 7c7 0 8 7 14 7h4"/>
+      <g fill="#eaf0e5"><circle cx="31.5" cy="244" r="2.5"/><circle cx="57" cy="237" r="2.5"/><circle cx="57" cy="251" r="2.5"/></g>
+    </g>
+  </g>
+
+  <g font-family="'Instrument Sans', 'Helvetica Neue', Arial, sans-serif">
+    <g fill="#223c30" font-size="18" font-weight="600">
+      <text x="74" y="104">Passphrase</text>
+      <text x="74" y="151">scrypt</text>
+      <text x="74" y="198">Argon2id</text>
+      <text x="74" y="250">HKDF-SHA-256</text>
+    </g>
+    <g fill="#4e6559" font-size="15.5" text-anchor="end">
+      <text x="360" y="104">Optional email salt</text>
+      <text x="360" y="250">Two key seeds</text>
+    </g>
+  </g>
+  <g fill="#4e6559" font-family="'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace" font-size="15" text-anchor="end">
+    <text x="360" y="151">512 MiB</text>
+    <text x="360" y="198">352 MiB</text>
+  </g>
+</svg>

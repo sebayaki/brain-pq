@@ -9,7 +9,8 @@ An Ethereum vault you recover from a passphrase. **Every withdrawal requires two
 </div>
 
 <p align="center">
-  <img src="web/assets/readme-flow.svg" width="100%" alt="A passphrase and optional email salt pass through scrypt and Argon2id. HKDF derives the hash-based and lattice-based keys. The vault verifies both signatures on the same withdrawal.">
+  <img src="web/assets/readme-derivation.svg" width="388" alt="On your device, a passphrase and optional email salt pass through scrypt (512 MiB) and Argon2id (352 MiB). HKDF-SHA-256 derives a seed for each signing key.">
+  <img src="web/assets/readme-flow.svg" width="388" alt="The hash-based SLH-DSA key and the lattice-based ML-DSA key sign the same withdrawal. The vault requires both signatures.">
 </p>
 
 **Sepolia research preview.** The contracts have not been independently audited. Use test assets only.
