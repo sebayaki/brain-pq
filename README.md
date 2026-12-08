@@ -24,7 +24,7 @@ An Ethereum vault you recover from a passphrase. **Every withdrawal requires two
 
 ### Two checks on the same instruction
 
-The vault stores a Keccak-256 commitment to each public key. For a withdrawal digest $d$, it checks both keys against those commitments and enforces the following rule.
+The vault commits to the raw SLH public key and the canonical prepared ML public key with Keccak-256. For a withdrawal digest $d$, it checks both keys against those commitments and enforces the following rule.
 
 ```math
 \operatorname{Verify}_{\mathrm{SLH}}(pk_s, d, \sigma_s) \;\land\; \operatorname{Verify}_{\mathrm{ML}}(pk_m, d, \sigma_m)
@@ -55,7 +55,16 @@ The 256-bit root yields at most $2^{256}$ distinct seed pairs. With a known emai
 
 - **Lost or exposed inputs affect both keys.** Anyone who learns the passphrase and salt can regenerate both. There is no password reset, administrator override or key rotation.
 - **The client and chain remain trusted.** A compromised browser or modified HTML can capture the inputs or sign the wrong transfer. Ethereum consensus and the on-chain verifier implementations are also part of the security model. Transfers are public, and holdings lookups reveal the vault address to public network services.
-- **On-chain verification costs gas.** The two signatures alone occupy **10,276 bytes**. One confirmed Sepolia ETH withdrawal used **13,089,112 gas**. Gas usage varies with the signatures and transfer. [Transaction receipt](https://sepolia.etherscan.io/tx/0x9ef7bda8534f99339c3287df159f82a18f9f2aa93726d6c791c67c647c39f5c5)
+- **Key preparation trades creation gas for cheaper withdrawals.** The factory expands the 1,312-byte ML public key once. It commits to 20,544 bytes comprising the public-key digest, transformed public vector, and expanded matrix. The client regenerates these public bytes offline and includes them with each withdrawal. The vault checks their hash before running both verifiers. [Solidity preparation](contracts/src/MLDSAKey.sol) · [Client preparation](web/src/prepared-ml-key.mjs)
+- **Implementation risk remains.** The verifier adapts unaudited Fireblocks research code. The factory checks a minimum count of large centered coefficients. Honest key generation is established locally by the client. The shared Keccak helper is bound by runtime hash. Its underlying permutation bytecode has no preserved source generator. [Pinned upstream safety report](https://github.com/fireblocks-labs/evm-ml-dsa-verifier/blob/cca262b537a5ac2ee55efb427e5c61de0308e566/docs/SAFETY.md) · [Helper provenance](https://github.com/fireblocks-labs/evm-ml-dsa-verifier/blob/cca262b537a5ac2ee55efb427e5c61de0308e566/helpers/README.md)
+
+A local Anvil Amsterdam replay used the same Sepolia ETH withdrawal instruction and both original signatures. Gas includes calldata. Signatures, recipient state, token contracts and network gas schedules affect actual costs. [Original withdrawal receipt](https://sepolia.etherscan.io/tx/0x9ef7bda8534f99339c3287df159f82a18f9f2aa93726d6c791c67c647c39f5c5)
+
+| Operation | v0.9.1 | Prepared ML key |
+| :--- | ---: | ---: |
+| Create one vault | 5,515,030 gas | 13,393,975 gas |
+| Withdraw ETH | 13,089,112 gas | 3,717,097 gas |
+| Withdrawal calldata | 12,132 bytes | 31,364 bytes |
 
 ## Build and verify
 
@@ -71,9 +80,11 @@ forge test
 FOUNDRY_PROFILE=fork forge test -vv
 ```
 
+To exercise the release manifest and web submission path end to end, start a disposable node with `anvil --chain-id 11155111 --hardfork amsterdam --gas-limit 200000000`. From the repository root run `node contracts/scripts/smoke-prepared-vault.mjs`. It deploys the shared contracts locally, creates a vault, and prints gas from two successive ETH withdrawal receipts.
+
 Open `dist/index.html` directly, or choose **Offline Client** in the app to save the single-file client. Key recovery works offline. Fetching balances and submitting transactions require a connection. The build writes the HTML checksum to `dist/SHA256SUMS.txt`.
 
-The Sepolia factory (chain ID `11155111`) uses CREATE2 to bind each address to its key commitments and verifiers. The deployment record pins the factory, verifiers and code hashes. [Factory on Sepolia](https://sepolia.etherscan.io/address/0x20bbeda9C78D4E689a5092a69d3571409b0E790a) · [Deployment record](web/src/deployment.json) · [Verification script](contracts/scripts/verify-sepolia.mjs)
+This build uses Sepolia (chain ID `11155111`). Its deployment manifest stays empty until the new contracts are deployed and verified. For a release, deploy the SLH verifier, `KeccakHelper` with the pinned runtime bytes, `MLDSA44(helper)`, then `BrainPQFactory(slh, ml)`. Run `node contracts/scripts/verify-sepolia.mjs <slh-tx> <helper-tx> <ml-tx> <factory-tx>` and review its output before setting the manifest. The verifier checks the helper's code hash at construction and on every withdrawal. [Deployment record](web/src/deployment.json) · [Verification script](contracts/scripts/verify-sepolia.mjs)
 
 Development releases use `0.x.y`. Increment the minor version for features, layout changes or incompatible changes to vault recovery. Pages increments the patch for other changes on `main`. Reserve **v1.0.0** for the first production release.
 
@@ -85,3 +96,5 @@ Development releases use `0.x.y`. Increment the minor version for features, layo
 ## License
 
 The BUSL-1.1 additional use grant permits production use, including modified clients, for vaults created through the official mainnet factory with its creation fee paid. Each version converts to MIT four years after its first public distribution. [License and grant](LICENSE) · [MIT terms](LICENSE-MIT)
+
+The Fireblocks ML-DSA kernels, helper runtime and adapted verifier use the upstream MIT license. [Vendored license](contracts/src/vendor/fireblocks/LICENSE) · [Pinned source](https://github.com/fireblocks-labs/evm-ml-dsa-verifier/tree/cca262b537a5ac2ee55efb427e5c61de0308e566)

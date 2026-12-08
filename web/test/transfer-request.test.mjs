@@ -17,6 +17,8 @@ const deployment = {
   factory: address('1'),
   slhVerifier: address('2'),
   mlVerifier: address('3'),
+  keccakHelper: address('4'),
+  helperCodeHash: codeHash,
   factoryCodeHash: codeHash,
   slhCodeHash: codeHash,
   mlCodeHash: codeHash,

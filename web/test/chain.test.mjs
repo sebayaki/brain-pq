@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BUSL-1.1
+import { mlKeyCommitment, prepareMLKey } from '../src/prepared-ml-key.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -10,6 +11,7 @@ import {
   custom,
   hexToBytes,
   encodeEventTopics,
+  decodeAbiParameters,
   getAddress,
   keccak256,
   parseAbiItem,
@@ -52,7 +54,11 @@ const proofs = {
   mlKey: bytes(7888, 9200),
   mlSignature: bytes(9200),
 };
-const keys = { slhKeyHash: keccak256(proofs.slhKey), mlKeyHash: keccak256(proofs.mlKey) };
+test('prepared key commitment matches the independent Python fixture', () => {
+  assert.equal(mlKeyCommitment(proofs.mlKey), '0x6fd59fb82825a4c9a798c6a27df7b5d761532e9d8ed12eb2ae4e665b041b404d');
+  for (const byte of ['00', 'ff']) assert.throws(() => prepareMLKey('0x' + byte.repeat(1312)), /registration/);
+});
+const keys = { mlKey: proofs.mlKey, slhKeyHash: keccak256(proofs.slhKey), mlKeyHash: mlKeyCommitment(proofs.mlKey) };
 
 test('matches the independently signed Solidity fork withdrawal digest', () => {
   assert.equal(withdrawalDigest(vault, withdrawal, 1), reference);
@@ -112,6 +118,8 @@ function setup(pair = keys, chainId = NETWORK.id) {
     factory: addr(1),
     slhVerifier: addr(2),
     mlVerifier: addr(3),
+    keccakHelper: addr(6),
+    helperCodeHash: hash,
     factoryCodeHash: hash,
     slhCodeHash: hash,
     mlCodeHash: hash,
@@ -196,7 +204,7 @@ test('checks official factory, provenance, nonce, commitments, simulation and wa
   const mlKey = bytesToHex(ml.publicKey);
   const { d, client, provider, predicted, values, calls } = setup({
     slhKeyHash: keccak256(slhKey),
-    mlKeyHash: keccak256(mlKey),
+    mlKeyHash: mlKeyCommitment(mlKey),
   });
   const message = hexToBytes(withdrawalDigest(predicted, withdrawal));
   const pkg = makeSignedWithdrawal(predicted, withdrawal, {
@@ -216,6 +224,11 @@ test('checks official factory, provenance, nonce, commitments, simulation and wa
     /Connect to Sepolia/,
   );
   assert.equal(calls[1][1].data, calls[0][1].data);
+  const [, , , submittedKey] = decodeAbiParameters(
+    [{ type: 'uint256[7]' }, ...Array(4).fill({ type: 'bytes' })],
+    '0x' + calls[1][1].data.slice(10),
+  );
+  assert.equal(submittedKey, bytesToHex(prepareMLKey(mlKey)));
   values.nonce = 1n;
   await assert.rejects(submitWithdrawal(client, provider, pkg, d), /nonce changed/);
   values.nonce = 0n;
@@ -270,6 +283,10 @@ test('creation requires the exact fee and expected factory event on a successful
     blockNumber: 100n,
   });
   assert.equal(calls[1][1].value, '0x2386f26fc10000');
+  const [, submittedKey] = decodeAbiParameters(
+    [{ type: 'bytes32' }, { type: 'bytes' }], '0x' + calls[1][1].data.slice(10),
+  );
+  assert.equal(submittedKey, proofs.mlKey);
   client.waitForTransactionReceipt = async () => ({ status: 'success', logs: [] });
   await assert.rejects(createVault(client, provider, keys, d), /expected vault/);
 });

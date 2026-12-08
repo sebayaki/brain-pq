@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.39;
 
+import {MLDSAKey} from "./MLDSAKey.sol";
 import {IPQVerifier} from "./IPQVerifier.sol";
 
 interface IERC20Transfer {
@@ -95,7 +96,7 @@ contract BrainPQVault {
         Withdrawal calldata w,
         bytes calldata slhKey,
         bytes calldata slhSignature,
-        bytes calldata mlKey,
+        bytes calldata preparedMLKey,
         bytes calldata mlSignature
     ) external {
         if (w.nonce != nonce) revert InvalidNonce();
@@ -113,11 +114,14 @@ contract BrainPQVault {
         if (slhKey.length != 32 || slhSignature.length != 7856 || keccak256(slhKey) != slhKeyHash) {
             revert InvalidSLHSignature();
         }
-        if (mlKey.length != 1312 || mlSignature.length != 2420 || keccak256(mlKey) != mlKeyHash) {
+        if (
+            preparedMLKey.length != MLDSAKey.PREPARED_SIZE || mlSignature.length != 2420
+                || keccak256(preparedMLKey) != mlKeyHash
+        ) {
             revert InvalidMLSignature();
         }
         if (!slhVerifier.verify(slhKey, digest, slhSignature)) revert InvalidSLHSignature();
-        if (!mlVerifier.verify(mlKey, digest, mlSignature)) revert InvalidMLSignature();
+        if (!mlVerifier.verify(preparedMLKey, digest, mlSignature)) revert InvalidMLSignature();
 
         nonce = w.nonce + 1;
         emit Withdrawn(w.nonce, w.kind, w.token, w.recipient, w.amount, w.tokenId);

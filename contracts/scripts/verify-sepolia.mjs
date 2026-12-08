@@ -40,10 +40,10 @@ async function checkedContract(client, name, hash, compiled, args = []) {
   assert.equal(block.hash, receipt.blockHash, name + ' receipt is outside the canonical chain');
   const address = getAddress(receipt.contractAddress);
   const code = await client.getCode({ address, blockNumber: receipt.blockNumber });
-  // The factory has immutable verifier addresses. Simulate its constructor to obtain
-  // the complete expected runtime with those exact addresses embedded.
+  // Replay constructor arguments, including immutable addresses and the helper runtime.
+  // Use the deployment gas limit so state creation has the same budget.
   const expected = args.length
-    ? (await client.call({ data: input, blockNumber: receipt.blockNumber })).data
+    ? (await client.call({ data: input, gas: tx.gas, blockNumber: receipt.blockNumber })).data
     : compiled.deployedBytecode.object;
   assert.ok(code && expected && code !== '0x', name + ' has no runtime code');
   assert.equal(code, expected, name + ' runtime differs from the local build');
@@ -52,14 +52,16 @@ async function checkedContract(client, name, hash, compiled, args = []) {
 
 export async function verifySepoliaDeployment(client, hashes) {
   assert.equal(await client.getChainId(), sepolia.id, 'Select Ethereum Sepolia');
-  const [slhBuild, mlBuild, factoryBuild, vaultBuild] = await Promise.all(
-    ['SLHDSA128s', 'MLDSA44', 'BrainPQFactory', 'BrainPQVault'].map(artifact),
+  const [slhBuild, helperBuild, mlBuild, factoryBuild, vaultBuild] = await Promise.all(
+    ['SLHDSA128s', 'KeccakHelper', 'MLDSA44', 'BrainPQFactory', 'BrainPQVault'].map(artifact),
   );
-  const [slh, ml] = await Promise.all([
+  const helperRuntime = '0x' + (await readFile(new URL('../src/vendor/fireblocks/f1600_170.hex', import.meta.url), 'utf8')).trim();
+  const [slh, helper] = await Promise.all([
     checkedContract(client, 'SLH-DSA verifier', hashes[0], slhBuild),
-    checkedContract(client, 'ML-DSA verifier', hashes[1], mlBuild),
+    checkedContract(client, 'Keccak helper', hashes[1], helperBuild, [helperRuntime]),
   ]);
-  const f = await checkedContract(client, 'Factory', hashes[2], factoryBuild, [
+  const ml = await checkedContract(client, 'ML-DSA verifier', hashes[2], mlBuild, [helper.address]);
+  const f = await checkedContract(client, 'Factory', hashes[3], factoryBuild, [
     slh.address,
     ml.address,
   ]);
@@ -102,20 +104,22 @@ export async function verifySepoliaDeployment(client, hashes) {
     factory: f.address,
     slhVerifier: slh.address,
     mlVerifier: ml.address,
+    keccakHelper: helper.address,
+    helperCodeHash: helper.codeHash,
     factoryCodeHash: f.codeHash,
     slhCodeHash: slh.codeHash,
     mlCodeHash: ml.codeHash,
     vaultCreationCode,
     fromBlock: Number(f.block),
-    transactions: { slhVerifier: hashes[0], mlVerifier: hashes[1], factory: hashes[2] },
+    transactions: { slhVerifier: hashes[0], keccakHelper: hashes[1], mlVerifier: hashes[2], factory: hashes[3] },
   };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const hashes = process.argv.slice(2);
   assert.ok(
-    hashes.length === 3 && hashes.every((hash) => /^0x[0-9a-f]{64}$/i.test(hash)),
-    'Supply three deployment transaction hashes in order: SLH-DSA, ML-DSA, factory',
+    hashes.length === 4 && hashes.every((hash) => /^0x[0-9a-f]{64}$/i.test(hash)),
+    'Supply four deployment transaction hashes in order: SLH-DSA, Keccak helper, ML-DSA, factory',
   );
   const client = createPublicClient({
     chain: sepolia,

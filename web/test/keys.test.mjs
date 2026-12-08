@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BUSL-1.1
+import { keccak256 } from 'viem';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -43,7 +44,8 @@ test('public recovery vector signs raw digest bytes in both pure FIPS schemes', 
   assert.equal(stages.get('argon2id'), 1);
   const { slhKeyHash, mlKeyHash, slhKey, mlKey } = session.publicKeys;
   assert.equal(slhKeyHash, '0xcef18f67f6ffcef1c33800a4ac73a750fba8080b6a856b0926f3dc7f1c430a26');
-  assert.equal(mlKeyHash, '0xb0796ce2b1f52b0b5a799008c893ebca054b3bce8c8ccc2e421809556ccd6899');
+  assert.equal(keccak256(mlKey), '0xb0796ce2b1f52b0b5a799008c893ebca054b3bce8c8ccc2e421809556ccd6899');
+  assert.equal(mlKeyHash, '0x60d12744f563eaae46909b8c76e07418a89477d246ea5316ac44db8548f72845');
   const message = Buffer.from(Array.from({ length: 32 }, (_, index) => index));
   const digest = '0x' + message.toString('hex');
   const signingStages = [];

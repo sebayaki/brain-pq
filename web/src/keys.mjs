@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BUSL-1.1
+import { mlKeyCommitment } from './prepared-ml-key.mjs';
 import { ARGON2ID, ARGON2ID_MIB, SCRYPT, SCRYPT_MIB } from './recovery-profile.mjs';
 import { scryptAsync } from '@noble/hashes/scrypt.js';
 import { argon2id } from '@noble/hashes/argon2.js';
@@ -37,7 +38,7 @@ function signingSession(slh, ml) {
     slhKey: hex(slh.publicKey),
     mlKey: hex(ml.publicKey),
     slhKeyHash: hex(keccak_256(slh.publicKey)),
-    mlKeyHash: hex(keccak_256(ml.publicKey)),
+    mlKeyHash: mlKeyCommitment(hex(ml.publicKey)),
   };
   return {
     publicKeys,

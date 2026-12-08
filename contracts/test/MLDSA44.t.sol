@@ -3,17 +3,22 @@ pragma solidity 0.8.39;
 
 import {MLDSA44} from "../src/MLDSA44.sol";
 
+import {PreparedKeyFixture} from "./fixtures/PreparedKeyFixture.sol";
+
+import {MLDSAKey} from "../src/MLDSAKey.sol";
+
 interface MLFixtureReader {
+    function expectRevert(bytes4 selector) external;
     function readFileBinary(string calldata path) external view returns (bytes memory);
 }
 
-contract MLDSA44Test {
+contract MLDSA44Test is PreparedKeyFixture {
     MLFixtureReader private constant vm = MLFixtureReader(address(uint160(uint256(keccak256("hevm cheat code")))));
     bytes32 private constant MESSAGE = hex"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
     MLDSA44 private verifier;
 
     function setUp() public {
-        verifier = new MLDSA44();
+        verifier = deployMLVerifier();
     }
 
     // Raw public key followed by its signature. OpenSSL 3.6.2, ML-DSA-44,
@@ -23,7 +28,31 @@ contract MLDSA44Test {
     }
 
     function checkSignature(bytes calldata fixture) external view {
-        require(verifier.verify(fixture[:1312], MESSAGE, fixture[1312:]));
+        require(verifier.verify(this.prepare(fixture[:1312]), MESSAGE, fixture[1312:]));
+    }
+
+    function testPreparedCommitmentMatchesIndependentPython() public view {
+        require(
+            keccak256(this.prepare(wireKey())) == 0xb3938d64d601eae04dfd643aeb4eeec71bf0e5ea6d0aae8862fe49b12d690891
+        );
+    }
+
+    function testRejectsDegeneratePublicKeys() public {
+        bytes memory key = new bytes(1312);
+        vm.expectRevert(MLDSAKey.InvalidMLPublicKey.selector);
+        this.prepare(key);
+        for (uint256 i = 32; i < key.length; ++i) key[i] = 0xff;
+        vm.expectRevert(MLDSAKey.InvalidMLPublicKey.selector);
+        this.prepare(key);
+    }
+
+    function testRejectsUnpinnedHelper() public {
+        vm.expectRevert(MLDSA44.BadHelper.selector);
+        this.deployWithHelper(address(0));
+    }
+
+    function deployWithHelper(address helper) external {
+        deployMLVerifierWith(helper);
     }
 
     // Five keys, each with a message and its signature, from scripts/reference-signatures.mjs.
@@ -37,7 +66,7 @@ contract MLDSA44Test {
         require(fixture.length == 5 * 3764);
         for (uint256 start; start < fixture.length; start += 3764) {
             bytes calldata record = fixture[start:start + 3764];
-            require(verifier.verify(record[:1312], bytes32(record[1312:1344]), record[1344:]));
+            require(verifier.verify(this.prepare(record[:1312]), bytes32(record[1312:1344]), record[1344:]));
         }
     }
 
@@ -46,7 +75,7 @@ contract MLDSA44Test {
     }
 
     function checkChanged(bytes calldata fixture) external view {
-        bytes calldata key = fixture[:1312];
+        bytes memory key = this.prepare(fixture[:1312]);
         bytes memory altered = fixture[1312:];
         require(!verifier.verify(key, bytes32(0), altered));
         altered[0] ^= 0x01;
@@ -58,7 +87,7 @@ contract MLDSA44Test {
     }
 
     function checkEncoding(bytes calldata fixture) external view {
-        bytes calldata key = fixture[:1312];
+        bytes memory key = this.prepare(fixture[:1312]);
         bytes calldata signature = fixture[1312:];
         require(!verifier.verify(key, MESSAGE, ""));
         require(!verifier.verify("", MESSAGE, signature));

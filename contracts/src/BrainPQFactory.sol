@@ -2,6 +2,7 @@
 pragma solidity 0.8.39;
 
 import {BrainPQVault} from "./BrainPQVault.sol";
+import {MLDSAKey} from "./MLDSAKey.sol";
 import {IPQVerifier} from "./IPQVerifier.sol";
 
 contract BrainPQFactory {
@@ -26,8 +27,10 @@ contract BrainPQFactory {
     }
 
     /// @notice Anyone may sponsor creation. The ordered key commitments bind the address and spending authority.
-    function createVault(bytes32 slhKeyHash, bytes32 mlKeyHash) external payable returns (BrainPQVault vault) {
+    function createVault(bytes32 slhKeyHash, bytes calldata mlPublicKey) external payable returns (BrainPQVault vault) {
         if (msg.value != CREATION_FEE) revert IncorrectCreationFee();
+        if (slhKeyHash == bytes32(0)) revert BrainPQVault.InvalidKeyCommitment();
+        bytes32 mlKeyHash = keccak256(MLDSAKey.prepare(mlPublicKey));
         address predicted = predictVault(slhKeyHash, mlKeyHash);
         if (predicted.code.length != 0) revert VaultAlreadyExists(predicted);
         vault = new BrainPQVault{salt: bytes32(0)}(slhVerifier, mlVerifier, slhKeyHash, mlKeyHash);

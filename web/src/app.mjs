@@ -236,7 +236,7 @@ async function verifyRecovery(passphrase, email, signal) {
       signal.addEventListener('abort', cancel, { once: true });
       check.onmessage = ({ data }) => {
         if (data.type === 'derived') {
-          resolve({ slhKeyHash: data.slhKeyHash, mlKeyHash: data.mlKeyHash });
+          resolve({ slhKeyHash: data.slhKeyHash, mlKeyHash: data.mlKeyHash, mlKey: data.mlKey });
         } else if (data.type === 'error') {
           reject(new Error(data.message));
         }
