@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -79,6 +79,7 @@ const html = page.replace(/\{\{([A-Z]+)\}\}/g, (_, name) => {
   return parts[name];
 });
 await mkdir(dist, { recursive: true });
+await copyFile(join(web, 'assets/social-card.png'), join(dist, 'social-card.png'));
 await writeFile(join(dist, 'index.html'), html);
 await writeFile(
   join(dist, 'SHA256SUMS.txt'),
