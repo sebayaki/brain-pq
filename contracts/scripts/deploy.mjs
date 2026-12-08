@@ -3,14 +3,29 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { concat, createPublicClient, createWalletClient, encodeDeployData, getAddress, getCreate2Address, keccak256, parseTransaction, recoverTransactionAddress } from 'viem';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { concat, createPublicClient, createWalletClient, encodeDeployData, formatUnits, getAddress, getCreate2Address, keccak256, parseTransaction, recoverTransactionAddress } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { networkFor, transactionGas } from '../../web/src/network.mjs';
 import plan from './mainnet-create2.json' with { type: 'json' };
 import { deploymentSettings, publishManifest, verifyDeployment } from './verify-deployment.mjs';
 
 const contracts = fileURLToPath(new URL('../', import.meta.url));
+
+export async function checkDeploymentBalance(client, address, tx) {
+  const chain = client.chain;
+  // The CREATE2 deployment sends no value. The node checks gas affordability at the signed cap.
+  const required = tx.gas * (tx.maxFeePerGas ?? tx.gasPrice ?? 0n);
+  const balance = await client.getBalance({ address, blockTag: 'pending' });
+  if (balance < required) {
+    const amount = (wei) => `${formatUnits(wei, chain.nativeCurrency.decimals)} ${chain.nativeCurrency.symbol}`;
+    throw new Error(
+      `Insufficient gas funds on ${chain.name}. Deployer ${address} has ${amount(balance)}. ` +
+      `This step needs a balance of at least ${amount(required)} at its signed fee cap. ` +
+      `Fund the address and rerun npm run deploy -- ${chain.key}.`,
+    );
+  }
+}
 
 async function buildPlan() {
   execFileSync('forge', ['build', '--skip', 'test', '--quiet'], { cwd: contracts, stdio: 'inherit' });
@@ -100,18 +115,21 @@ async function deploy() {
       'Saved transaction does not match the deployment');
     assert.equal(await recoverTransactionAddress({ serializedTransaction: raw }), wallet.account.address, 'Use the original deployment account to resume');
     assert.equal(keccak256(raw), hash, 'Saved transaction hash differs');
-    console.log('%s · %s', step.name, hash);
     if (!previous) {
+      await checkDeploymentBalance(client, wallet.account.address, tx);
+      console.log('Submitting %s · %s', step.name, hash);
       try {
         assert.equal(await wallet.sendRawTransaction({ serializedTransaction: raw }), hash);
       } catch (error) {
         if (!await lookup(hash)) throw error;
       }
+    } else {
+      console.log('Pending %s · %s', step.name, hash);
     }
     const receipt = await client.waitForTransactionReceipt({ hash, timeout: 300_000 });
     // Another sender may have deployed identical code while our transaction was pending.
     assert.ok(await verifiedCode(step.address, step.runtimeCodeHash), step.name + ' did not deploy: ' + receipt.transactionHash);
-    console.log('%s verified at %s', step.name, step.address);
+    console.log('%s confirmed at %s · %s', step.name, step.address, receipt.transactionHash);
   }
   // An independent deployment may already occupy a pinned address. Require its original
   // successful receipt before publishing the chain to the client.
@@ -133,8 +151,10 @@ async function deploy() {
   console.log('%s · BrainPQFactory %s', chain.name, plan.contracts.BrainPQFactory.address);
 }
 
-deploy().catch(error => {
-  // The full RPC error can include credentials in the URL or a signed transaction.
-  console.error(error.shortMessage || error.message.split('\n')[0]);
-  process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  deploy().catch(error => {
+    // The full RPC error can include credentials in the URL or a signed transaction.
+    console.error(error.shortMessage || error.message.split('\n')[0]);
+    process.exitCode = 1;
+  });
+}
