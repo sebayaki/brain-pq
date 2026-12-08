@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 pragma solidity 0.8.39;
 
 import {SLHDSA128s} from "../src/SLHDSA128s.sol";

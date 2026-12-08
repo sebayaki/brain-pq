@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 import { formatUnits, zeroAddress } from 'viem';
 import { NETWORK, networkName } from './network.mjs';
 import { assetsForNetwork } from './balances.mjs';

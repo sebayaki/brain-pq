@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 import { ARGON2ID } from './recovery-profile.mjs';
 
 export function initKeyFlow(figure) {

@@ -1,6 +1,7 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 pragma solidity 0.8.39;
 
+import {PreparedKeyFixture} from "../test/fixtures/PreparedKeyFixture.sol";
 import {BrainPQFactory} from "../src/BrainPQFactory.sol";
 import {BrainPQVault} from "../src/BrainPQVault.sol";
 import {TestPQVerifier} from "../test/fixtures/TestPQVerifier.sol";
@@ -74,7 +75,7 @@ contract MainnetHybridTest is MainnetFork, HybridWithdrawal {
     }
 }
 
-contract MainnetVaultTest is MainnetFork {
+contract MainnetVaultTest is MainnetFork, PreparedKeyFixture {
     address private constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
     address private constant USDT = 0xdAC17F958D2ee523a2206206994597C13D831ec7;
     address private constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
@@ -95,15 +96,14 @@ contract MainnetVaultTest is MainnetFork {
         slh = new TestPQVerifier(0x01);
         ml = new TestPQVerifier(0x02);
         slhKey = new bytes(32);
-        mlKey = new bytes(1312);
+        bytes memory raw = wireKey();
+        mlKey = this.prepare(raw);
         BrainPQFactory factory = new BrainPQFactory(slh, ml);
-        uint256 treasuryBefore = factory.TREASURY().balance;
         bytes32 slhHash = keccak256(slhKey);
         bytes32 mlHash = keccak256(mlKey);
         address predicted = factory.predictVault(slhHash, mlHash);
-        vault = factory.createVault{value: 0.01 ether}(slhHash, mlHash);
+        vault = factory.createVault(slhHash, mlHash, raw);
         require(address(vault) == predicted && predicted.code.length > 0, "Unexpected vault");
-        require(factory.TREASURY().balance == treasuryBefore + 0.01 ether, "Wrong fee");
     }
 
     function testMainnetETHWithdrawal() public {

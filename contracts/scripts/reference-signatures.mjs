@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 // Writes the reference signatures read by the verifier tests. Keys, messages and signing
 // randomness come from one SHAKE256 stream, so a rerun reproduces the committed files.
 import assert from 'node:assert/strict';

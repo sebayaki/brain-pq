@@ -1,239 +1,134 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 pragma solidity 0.8.39;
 
+import {KECCAK_RUNTIME_HASH} from "./KeccakHelper.sol";
 import {IPQVerifier} from "./IPQVerifier.sol";
-import {Shake} from "./Shake.sol";
+import {MLDSAKey} from "./MLDSAKey.sol";
+import {shake256Batch170} from "./vendor/fireblocks/FastKeccak170.sol";
+import {unpackHFast, unpackZPacked, useHintSwar, sampleInBallPacked, matvecRow} from "./vendor/fireblocks/Decode.sol";
+import {nttFwV3, nttFwTable} from "./vendor/fireblocks/Ntt.sol";
+import {nttInvV3, nttInvTable} from "./vendor/fireblocks/InvNtt.sol";
 
-/// Pure ML-DSA-44 verification, FIPS 204 Algorithms 3 and 8, with empty context.
+uint256 constant PK_T1_OFF = 64; // t1hat = NTT(2^d * t1), 4 polys x 32 words
+uint256 constant PK_A_OFF = 4160; // Ahat = ExpandA(rho), 16 polys row-major
+
+/// Adapted from Fireblocks' MIT-licensed verifier. Callers must authenticate the prepared key.
 contract MLDSA44 is IPQVerifier {
-    uint256 private constant Q = 8_380_417;
-    uint256 private constant GAMMA1 = 131_072;
-    uint256 private constant GAMMA2 = 95_232;
-    uint256 private constant BETA = 78;
+    /// @dev Address of the Keccak-f[1600] permutation helper (raw runtime code,
+    ///      deployed separately; see vendor/fireblocks/f1600_170.hex).
+    address private immutable F1600;
 
-    // Three-byte big-endian entries 1753^BitRev8(i) mod Q, for i = 0..255.
-    bytes private constant TWIDDLES =
-        hex"000001495e023975673965694f062b53df734fe0334f066b76b1ae360dd528edb0207fe439728370894a0881926d3dc84c729441e0b428a3d266528a4a18a77940340a52ee6b7d814e9f1d1a28772571df1649ee7611bd492bb72af69722d8d536f72a30911e29d13f49267350685f2010a23887f711b2c30603a40e2bed10b72c4a5f351f9d15428cd43177f420e612341c1d1ad87373668149553f3952f662564a65ad05439a1c53aa5f30b622087f383b0e6d2c83da1c496e330e2b1c5b702ee3f1137eb957a9303ac6ef3fd54c4eb2ea503ee17bb1752648b41ef2561d90a245a6d42ae59b52589c6ef1f53f7288175102075d591187ba52aca9773e9e0296d82592ec4cff12404ce84aa5821e54e64f16c11a7e7903978f4e481731b8595884cc1b48275b63d05d787a35225e400c7e6c09d15bd5326bc4d3258ecb2e534c097a6c3b88206d285c2ca4f8337caa14b2a055853628f18655795d4af670234a8675e82678de6605528c7adf590f6e175bf3da459b7e628b345dbecb1a9e7b0006d96257c5574b3c69a8ef28983864b5fe7ef8f52a4e78120a230154a809b7ff435e87437ff85cd5b44dc04e4728af7f735d0c8d0d0f66d55a6d8061ab98185d96437f314682986629604bd57928de06465d8d49b0e309b4347c0db35a68b0409ba964d3d521762a658591246e3948c39b7bc7594f5859392db223092312eb67454df230c31c28542413232e7faf802dbfcb022a0b7e832c26587a6b3375095b766be1cc5e061e78e00d628c373da6044ae53c1f1d686330bb7361b85ea06c671ac7201fc65ba4ff60d77208f2016de024080e6d56038e6956881e6d3e2603bd6a9dfa07c0176dbfd474d0bd63e1e35195737ab60d2867ba2decd458018c3f4cf50b7009427e233cbd372733336739571a4b5d1969261ef20611c14e4c76c83cf42f7fb19a6af66c2e16693352d6034760085260741e782f63166f0a1107c0f1776d0b0d1ff03458240223d468c5595e88852faa3223fc655e694251e0ed65adb32ca5e679e1fe7b406435e1dd433aac464ade1cfe1473f1ce10170e74b6d7";
+    error BadHelper(); // helper account's code hash does not match KECCAK_RUNTIME_HASH
 
-    function verify(bytes calldata pk, bytes32 digest, bytes calldata sig) external pure returns (bool) {
-        if (pk.length != 1312 || sig.length != 2420) return false;
-        bytes memory hints = decodeHints(sig[2336:]);
-        if (hints.length == 0) return false;
-
-        uint256[256] memory roots = twiddles();
-        uint256[256][4] memory z;
-        for (uint256 col; col < 4; ++col) {
-            if (!decodeZ(sig[32 + col * 576:], z[col])) return false;
-            ntt(z[col], roots, false);
-        }
-
-        uint256[256] memory challenge = sampleInBall(sig[:32]);
-        ntt(challenge, roots, false);
-        bytes memory w1 = new bytes(768);
-        for (uint256 row; row < 4; ++row) {
-            uint256[256] memory w = rowProduct(pk, row, z, challenge, roots);
-            packHighBits(w1, row, w, hints);
-        }
-        bytes memory tr = Shake.hash256(pk, 64);
-        bytes memory mu = Shake.hash256(abi.encodePacked(tr, hex"0000", digest), 64);
-        return bytes32(sig[:32]) == bytes32(Shake.hash256(bytes.concat(mu, w1), 32));
+    /// @param f1600Helper address of the deployed Keccak-f[1600] helper; its
+    ///        code hash is verified against KECCAK_RUNTIME_HASH.
+    constructor(address f1600Helper) {
+        if (f1600Helper.codehash != KECCAK_RUNTIME_HASH) revert BadHelper();
+        F1600 = f1600Helper;
     }
 
-    // The hint has at most 80 sorted positions followed by four cumulative counts.
-    function decodeHints(bytes calldata packed) private pure returns (bytes memory hints) {
-        hints = new bytes(1024);
-        uint256 used;
-        for (uint256 row; row < 4; ++row) {
-            uint256 end = uint8(packed[80 + row]);
-            if (end < used || end > 80) return new bytes(0);
-            for (uint256 i = used; i < end; ++i) {
-                if (i > used && packed[i] <= packed[i - 1]) return new bytes(0);
-                hints[256 * row + uint8(packed[i])] = 0x01;
-            }
-            used = end;
+    function verify(bytes calldata prepared, bytes32 digest, bytes calldata sig) external view returns (bool) {
+        if (F1600.codehash != KECCAK_RUNTIME_HASH) revert BadHelper();
+        if (prepared.length != MLDSAKey.PREPARED_SIZE || sig.length != 2420) return false;
+
+        // h = HintBitUnpack(sig[2336:2420]) with ALL of FIPS 204's validity
+        // conditions (monotone indices, count bounds, zero padding); total
+        // weight must not exceed omega = 80.
+        uint256[4] memory hMasks;
+        {
+            bool hOk;
+            uint256 hWeight;
+            (hOk, hMasks, hWeight) = unpackHFast(sig[2336:2420]);
+            if (!hOk || hWeight > 80) return false;
         }
-        for (uint256 i = used; i < 80; ++i) {
-            if (packed[i] != 0) return new bytes(0);
+        // z = sigDecode(sig[32:2336]) with the STRICT norm check
+        // ||z||inf < gamma1 - beta (FIPS 204 Alg. 3 step; strict inequality).
+        uint256[][] memory zp;
+        {
+            bool normOk;
+            (zp, normOk) = unpackZPacked(sig[32:2336]);
+            if (!normOk) return false;
         }
+
+        bytes memory mu = _computeMu(prepared, digest);
+
+        uint256[][] memory r = _wPrimeRows(prepared, bytes32(sig[0:32]), zp);
+
+        bytes memory w1 = useHintSwar(hMasks, r);
+
+        return _finalHash(mu, w1) == bytes32(sig[0:32]);
     }
 
-    function unpack(bytes calldata data, uint256 bit, uint256 mask) private pure returns (uint256 value) {
-        // The requested 10 or 18 bits span at most three little-endian octets.
-        assembly ("memory-safe") {
-            let word := calldataload(add(data.offset, shr(3, bit)))
-            let chunk := or(byte(0, word), or(shl(8, byte(1, word)), shl(16, byte(2, word))))
-            value := and(shr(and(bit, 7), chunk), mask)
-        }
+    /// FIPS 204 pure mode, empty context: SHAKE256(tr || 0x0000 || digest, 64).
+    function _computeMu(bytes calldata prepared, bytes32 digest) private view returns (bytes memory) {
+        return shake256Batch170(abi.encodePacked(prepared[:64], bytes2(0), digest), 64, F1600);
     }
 
-    function decodeZ(bytes calldata packed, uint256[256] memory z) private pure returns (bool) {
-        for (uint256 j; j < 256; ++j) {
-            uint256 t = unpack(packed, j * 18, 0x3ffff);
-            if (t <= BETA || t >= 2 * GAMMA1 - BETA) return false;
-            z[j] = addmod(GAMMA1, Q - t, Q);
-        }
-        return true;
-    }
-
-    // SampleInBall, FIPS 204 Algorithm 29. Continue the XOF as needed.
-    function sampleInBall(bytes calldata seed) private pure returns (uint256[256] memory c) {
-        Shake.Sponge memory sponge = Shake.absorb(seed, 136);
-        bytes memory stream = Shake.blockBytes(sponge);
-        uint256 signs;
-        for (uint256 j; j < 8; ++j) signs |= uint256(uint8(stream[j])) << (8 * j);
-        uint256 pos = 8;
-        for (uint256 i = 256 - 39; i < 256; ++i) {
-            uint256 j;
-            do {
-                if (pos == stream.length) {
-                    pos = 0;
-                    stream = Shake.blockBytes(sponge);
-                }
-                j = uint8(stream[pos++]);
-            } while (j > i);
-            c[i] = c[j];
-            c[j] = signs & 1 == 0 ? 1 : Q - 1;
-            signs >>= 1;
-        }
-    }
-
-    function rowProduct(
-        bytes calldata pk,
-        uint256 row,
-        uint256[256][4] memory z,
-        uint256[256] memory c,
-        uint256[256] memory roots
-    ) private pure returns (uint256[256] memory w) {
-        bytes calldata packedT1 = pk[32 + row * 320:];
-        for (uint256 j; j < 256; ++j) w[j] = unpack(packedT1, j * 10, 1023) << 13;
-        ntt(w, roots, false);
-        for (uint256 j; j < 256; ++j) w[j] = Q - mulmod(w[j], c[j], Q);
-        addMatrixRow(w, z, bytes32(pk[:32]), row);
-        ntt(w, roots, true);
-    }
-
-    // ExpandA produces four independent NTT polynomials per row. SHAKE128's
-    // rate is divisible by three. Each stream tracks its own accepted count.
-    function addMatrixRow(uint256[256] memory w, uint256[256][4] memory z, bytes32 rho, uint256 row) private pure {
-        Shake.Sponge memory sponge = Shake.matrixSponge(rho, row);
-        uint256[4] memory used;
-        bytes memory stream = new bytes(168);
-        bool complete;
-        while (!complete) {
-            Shake.permute(sponge);
-            complete = true;
-            for (uint256 col; col < 4; ++col) {
-                Shake.writeStream(sponge.lanes, stream, col);
-                used[col] = addSampled(w, z[col], stream, used[col]);
-                if (used[col] < 256) complete = false;
-            }
-        }
-    }
-
-    function addSampled(uint256[256] memory w, uint256[256] memory z, bytes memory stream, uint256 count)
+    /// w'approx = NTT^-1(Ahat o NTT(z) - NTT(c) o t1hat), row by row:
+    /// cHat = NTT(SampleInBall(cTilde)); zHat_j = NTT(z_j);
+    /// row i: A[i] (.) zHat + (KQ28 - cHat o t1hat[i]) -> InvNTT.
+    /// Rows are returned in the packed-SWAR layout (useHintSwar consumes it
+    /// directly). The forward NTTs require canonical (< q) input — guaranteed
+    /// by unpackZPacked and sampleInBallPacked — and emit LAZY lanes (< 17q,
+    /// C9a/C9f), exactly the domain the matvec accumulator admits (O7/O8).
+    /// The RAW lazy accumulator (lanes <= 4(q-1)(17q-1) + q*2^28 < 2^53, Z3
+    /// obligation O8) feeds nttInvV3 directly: the inverse NTT folds the
+    /// reduction into its first layer (S14/C9g) and emits canonical rows.
+    function _wPrimeRows(bytes calldata prepared, bytes32 cTilde, uint256[][] memory zp)
         private
-        pure
-        returns (uint256)
+        view
+        returns (uint256[][] memory r)
     {
-        assembly ("memory-safe") {
-            let end := add(add(stream, 32), 168)
-            for { let p := add(stream, 32) } and(lt(p, end), lt(count, 256)) { p := add(p, 3) } {
-                let word := mload(p)
-                let v := or(byte(0, word), or(shl(8, byte(1, word)), shl(16, and(byte(2, word), 127))))
-                if lt(v, 8380417) {
-                    let target := add(w, shl(5, count))
-                    mstore(target, addmod(mload(target), mulmod(v, mload(add(z, shl(5, count))), 8380417), 8380417))
-                    count := add(count, 1)
-                }
-            }
-        }
-        return count;
-    }
+        uint256[] memory ntProf = new uint256[](10);
+        // Both twiddle tables are built ONCE here and passed to all nine
+        // transforms; building them inside the transforms cost ~800 gas of
+        // stores per call and leaked 9 KB of never-read memory into every
+        // later allocation's expansion term (-10,321 gas end to end).
+        uint256 fwT = nttFwTable();
+        uint256 invT = nttInvTable();
 
-    function packHighBits(bytes memory out, uint256 row, uint256[256] memory w, bytes memory hints) private pure {
+        uint256[] memory cHat = nttFwV3(sampleInBallPacked(cTilde, F1600), ntProf, fwT);
+
+        for (uint256 j = 0; j < 4; ++j) {
+            zp[j] = nttFwV3(zp[j], ntProf, fwT);
+        }
+
+        // reused 5,120-byte scratch: A row i (4,096 B) || t1hat row i (1,024 B),
+        // copied lazily per row
+        uint256 scratch;
         assembly ("memory-safe") {
-            // FIPS 204 UseHint with (q-1)/(2*gamma2) = 44.
-            function highBits(r, hint) -> high {
-                high := div(add(r, 95231), 190464)
-                let positiveLow := and(lt(high, 44), gt(r, mul(high, 190464)))
-                if eq(high, 44) { high := 0 }
-                if hint { high := mod(add(high, sub(43, mul(42, positiveLow))), 44) }
+            scratch := mload(0x40)
+            mstore(0x40, add(scratch, 0x1400))
+        }
+        r = new uint256[][](4);
+        for (uint256 i = 0; i < 4; ++i) {
+            assembly ("memory-safe") {
+                calldatacopy(scratch, add(prepared.offset, add(PK_A_OFF, shl(12, i))), 0x1000)
+                calldatacopy(add(scratch, 0x1000), add(prepared.offset, add(PK_T1_OFF, shl(10, i))), 0x400)
             }
-            let src := w
-            let h := add(add(hints, 32), shl(8, row))
-            let dest := add(add(out, 32), mul(192, row))
-            let end := add(w, 8192)
-            for {} lt(src, end) {} {
-                // Four six-bit high parts become three consecutive little-endian bytes.
-                let flags := mload(h)
-                let a := highBits(mload(src), byte(0, flags))
-                let b := highBits(mload(add(src, 32)), byte(1, flags))
-                let c := highBits(mload(add(src, 64)), byte(2, flags))
-                let d := highBits(mload(add(src, 96)), byte(3, flags))
-                mstore8(dest, or(a, shl(6, b)))
-                mstore8(add(dest, 1), or(shr(2, b), shl(4, c)))
-                mstore8(add(dest, 2), or(shr(4, c), shl(2, d)))
-                dest := add(dest, 3)
-                h := add(h, 4)
-                src := add(src, 128)
-            }
+            uint256[] memory acc = matvecRow(scratch, zp, cHat, scratch + 0x1000);
+            nttInvV3(acc, ntProf, invT);
+            r[i] = acc;
         }
     }
 
-    function twiddles() private pure returns (uint256[256] memory roots) {
-        bytes memory packed = TWIDDLES;
+    /// cTilde' = SHAKE256(mu || w1Encode(w1'), 32)
+    /// The 832-byte preimage spans 7 rate blocks; the batched entry point runs
+    /// all 7 permutations in one staticcall (832 != 800, no fallback needed).
+    function _finalHash(bytes memory mu, bytes memory w1) private view returns (bytes32 cPrime) {
+        bytes memory fin;
         assembly ("memory-safe") {
-            for { let i := 0 } lt(i, 256) { i := add(i, 1) } {
-                mstore(add(roots, shl(5, i)), shr(232, mload(add(add(packed, 32), mul(3, i)))))
-            }
+            // raw allocation: the two mcopies below write all 832 bytes before
+            // any is read, so Solidity's zero-fill is pure overhead
+            fin := mload(0x40)
+            mstore(fin, 832)
+            mstore(0x40, add(fin, 0x360))
+            mcopy(add(fin, 32), add(mu, 32), 64)
+            mcopy(add(fin, 96), add(w1, 32), 768)
         }
-    }
-
-    /// FIPS 204 Algorithms 41 and 42. All residues are in [0,Q-1].
-    function ntt(uint256[256] memory a, uint256[256] memory roots, bool inverse) private pure {
+        bytes memory ct2 = shake256Batch170(fin, 32, F1600);
         assembly ("memory-safe") {
-            let q := 8380417
-            // Iterate over memory pointers directly. The second operand is a fixed stride away.
-            let m := roots
-            let end := add(a, 8192)
-            switch inverse
-            case 0 {
-                for { let stride := 4096 } gt(stride, 31) { stride := shr(1, stride) } {
-                    for { let start := a } lt(start, end) { start := add(start, shl(1, stride)) } {
-                        m := add(m, 32)
-                        let z := mload(m)
-                        let midpoint := add(start, stride)
-                        for { let p := start } lt(p, midpoint) { p := add(p, 32) } {
-                            let u := mload(p)
-                            let second := add(p, stride)
-                            let v := mulmod(z, mload(second), q)
-                            mstore(p, addmod(u, v, q))
-                            mstore(second, addmod(u, sub(q, v), q))
-                        }
-                    }
-                }
-            }
-            default {
-                m := add(roots, 8192)
-                for { let stride := 32 } lt(stride, 8192) { stride := shl(1, stride) } {
-                    for { let start := a } lt(start, end) { start := add(start, shl(1, stride)) } {
-                        m := sub(m, 32)
-                        let z := sub(q, mload(m))
-                        let midpoint := add(start, stride)
-                        for { let p := start } lt(p, midpoint) { p := add(p, 32) } {
-                            let u := mload(p)
-                            let second := add(p, stride)
-                            let v := mload(second)
-                            mstore(p, addmod(u, v, q))
-                            mstore(second, mulmod(z, addmod(u, sub(q, v), q), q))
-                        }
-                    }
-                }
-                // 8347681 = 256^{-1} mod Q.
-                for { let p := a } lt(p, end) { p := add(p, 32) } {
-                    mstore(p, mulmod(mload(p), 8347681, q))
-                }
-            }
+            cPrime := mload(add(ct2, 32))
         }
     }
 }

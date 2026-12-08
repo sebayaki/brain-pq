@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BUSL-1.1 */
+/* SPDX-License-Identifier: MIT */
 #workspace-page {
   max-width: 1060px;
   padding: clamp(28px, 4.5vw, 64px) 0 clamp(44px, 6vw, 86px);
@@ -149,6 +149,13 @@
   min-width: 0;
   max-width: 100%;
 }
+.pf-address-notice {
+  margin: 6px 0 0;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid currentColor;
+  color: #ffe1aa;
+  font: 13px/1.5 var(--sans);
+}
 .pf-address > span,
 .pf-native > span {
   display: block;
@@ -242,7 +249,6 @@
   font-size: clamp(14px, 1.4vw, 18px);
 }
 .pf-creation-main .pf-button {
-  align-self: end;
   flex-direction: row-reverse;
   min-height: 44px;
   gap: 12px;
@@ -1099,6 +1105,7 @@
     color: CanvasText;
   }
   .pf-mode,
+  .pf-address-notice,
   .pf-address > span,
   .pf-address code,
   .pf-native > span,

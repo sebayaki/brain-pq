@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 import { sepolia } from 'viem/chains';
 
 // Each build targets one network regardless of the connected wallet.

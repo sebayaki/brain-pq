@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 import { formatUnits } from 'viem';
 import { assetsForNetwork } from './balances.mjs';
 import { NETWORK } from './network.mjs';
@@ -168,7 +168,11 @@ function identity(s) {
     ? `<div class="pf-native"><span>${(native?.stale || s.connectionError) && amount != null ? 'Last checked ETH balance' : 'ETH balance'}</span><p>${amount == null ? (s.loading ? '<i class="pf-loading-ledger" aria-label="Loading balance"></i>' : '<span class="pf-no-amount">Unavailable</span>') : `<strong title="${escape(amount)} ETH" aria-label="${escape(amount)} ETH">${escape(summaryAmount(amount))}</strong><small>ETH</small>`}</p></div>`
     : '';
   const copyLabel = s.copied ? 'Address copied' : 'Copy address';
-  const address = `<div class="pf-address"><span>${addressLabel}</span><div><code>${escape(s.address)}</code><button type="button" data-action="copy" class="pf-icon-button" data-copied="${!!s.copied}" aria-label="${copyLabel}" title="${copyLabel}">${glyph('copy', 16)}${glyph('check', 16)}</button></div></div>`;
+  const address = `<div class="pf-address">
+    <span>${addressLabel}</span>
+    <div><code>${escape(s.address)}</code><button type="button" data-action="copy" class="pf-icon-button" data-copied="${!!s.copied}" aria-label="${copyLabel}" aria-describedby="vault-address-risk" title="${copyLabel}">${glyph('copy', 16)}${glyph('check', 16)}</button></div>
+    <p class="pf-address-notice" id="vault-address-risk"><strong>Unaudited research preview.</strong> Use it at your own risk.</p>
+  </div>`;
   const creationLink = s.createHash ? txLink(s.createHash) : '';
   if (owner && s.absent && !s.verified && !s.loading && !s.connectionError) {
     return `${heading}<section class="pf-creation" aria-label="Vault creation">
@@ -177,7 +181,7 @@ function identity(s) {
         ${address}${primary}${creationLink}
       </div>
       <dl class="pf-creation-roles">
-        <div><dt>${glyph('wallet', 21)}Who can create it?</dt><dd>Any Ethereum wallet can pay for setup. Paying gives it no withdrawal rights.</dd></div>
+        <div><dt>${glyph('wallet', 21)}Who can create it?</dt><dd>Any Ethereum wallet can pay the network gas. Only your two keys can authorize withdrawals.</dd></div>
         <div><dt>${glyph('key', 21)}How do I recover it?</dt><dd>Use your original passphrase and the same email salt, if you added one, to restore both keys.</dd></div>
       </dl>
     </section>`;
@@ -351,7 +355,6 @@ function portfolioDialog(s) {
   if (s.dialog === 'recovery') {
     title = 'Confirm vault recovery';
     const inputAttrs = 'autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"';
-    const networkFee = NETWORK.testnet ? NETWORK.name + ' ETH' : 'ETH';
     body = `<p>Re-enter your original inputs to check that they recover this vault.</p>
       <code class="pf-confirm-address">${escape(s.address)}</code>`;
     if (s.pending) {
@@ -362,7 +365,7 @@ function portfolioDialog(s) {
         <label class="pf-field"><span>Email salt <small>Optional</small></span><input name="recovery-email" type="text" inputmode="email" ${inputAttrs} aria-describedby="recovery-salt-hint"></label>
         <p id="recovery-salt-hint">Leave blank if you originally left it blank.</p>
         <div class="pf-recovery-roles"><p><strong>Anyone with these inputs can withdraw.</strong></p>
-          <p>The wallet you connect next only pays the 0.01 ${escape(networkFee)} creation fee and network gas.</p></div>
+          <p>Creating the vault publishes your ML-DSA public key onchain. The wallet you connect pays only network gas.</p></div>
         <label class="pf-loss-ack"><input type="checkbox" name="loss-ack" required>
           <span>I understand that if I lose my passphrase or the email salt I used, I cannot recover my vault or its funds.</span></label>
         <div class="pf-action-row">${submit('Verify and choose wallet')}${s.dialogError ? button('Start over', 'start-over') : ''}</div></form>`;

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 import {
   AbiDecodingDataSizeTooSmallError,
   BaseError,
@@ -22,6 +22,7 @@ import {
   zeroAddress,
   zeroHash,
 } from 'viem';
+import { mlKeyCommitment, prepareMLKey } from './prepared-ml-key.mjs';
 import deployment from './deployment.json' with { type: 'json' };
 import { NETWORK, RPC_URLS, networkName } from './network.mjs';
 import { connectWallet } from './wallets.mjs';
@@ -33,8 +34,6 @@ if (deployment && deployment.chainId !== NETWORK.id) {
   throw new Error('The deployment manifest does not match the client network.');
 }
 export const OFFICIAL_DEPLOYMENT = deployment;
-export const CREATION_FEE = 10_000_000_000_000_000n;
-export const TREASURY = '0x504326f3Dc9b4dE9191D34144b5280Cf4Eb8EC97';
 const GAS_CAP = 16_777_216n;
 const fields = [
   { name: 'kind', type: 'uint8' },
@@ -43,18 +42,16 @@ const fields = [
   ...['amount', 'tokenId', 'nonce', 'deadline'].map((name) => ({ name, type: 'uint256' })),
 ];
 const factoryAbi = parseAbi([
-  'function CREATION_FEE() view returns (uint256)',
-  'function TREASURY() view returns (address)',
   'function slhVerifier() view returns (address)',
   'function mlVerifier() view returns (address)',
   'function predictVault(bytes32,bytes32) view returns (address)',
-  'function createVault(bytes32,bytes32) payable returns (address)',
+  'function createVault(bytes32,bytes32,bytes) returns (address)',
   'event VaultCreated(address indexed vault,bytes32 indexed slhKeyHash,bytes32 indexed mlKeyHash)',
 ]);
 const vaultAbi = parseAbi([
   'struct Withdrawal { uint8 kind; address token; address recipient; uint256 amount; uint256 tokenId; uint256 nonce; uint256 deadline; }',
   'function withdrawalDigest(Withdrawal w) view returns (bytes32)',
-  'function withdraw(Withdrawal w,bytes slhKey,bytes slhSignature,bytes mlKey,bytes mlSignature)',
+  'function withdraw(Withdrawal w,bytes slhKey,bytes slhSignature,bytes preparedMLKey,bytes mlSignature)',
   'function nonce() view returns (uint256)',
   'function slhKeyHash() view returns (bytes32)',
   'function mlKeyHash() view returns (bytes32)',
@@ -144,6 +141,7 @@ async function verifyFactory(client, deployment) {
     [d.factory, d.factoryCodeHash],
     [d.slhVerifier, d.slhCodeHash],
     [d.mlVerifier, d.mlCodeHash],
+    [d.keccakHelper, d.helperCodeHash],
   ];
   await Promise.all(
     locations.map(async ([address, expected]) => {
@@ -152,14 +150,12 @@ async function verifyFactory(client, deployment) {
         throw new Error('Deployment bytecode differs from the release.');
     }),
   );
-  const [fee, treasury, slh, ml] = await Promise.all(
-    ['CREATION_FEE', 'TREASURY', 'slhVerifier', 'mlVerifier'].map((functionName) =>
+  const [slh, ml] = await Promise.all(
+    ['slhVerifier', 'mlVerifier'].map((functionName) =>
       client.readContract({ address: d.factory, abi: factoryAbi, functionName }),
     ),
   );
   if (
-    fee !== CREATION_FEE ||
-    getAddress(treasury) !== TREASURY ||
     getAddress(slh) !== getAddress(d.slhVerifier) ||
     getAddress(ml) !== getAddress(d.mlVerifier) ||
     getAddress(slh) === getAddress(ml)
@@ -242,9 +238,9 @@ async function gasPayer(provider, chainId, { account, signal }) {
   return payer;
 }
 
-async function send(client, provider, from, to, data, value, expectedChainId, signal) {
+async function send(client, provider, from, to, data, expectedChainId, signal) {
   signal?.throwIfAborted();
-  const tx = { account: from, to, data, value };
+  const tx = { account: from, to, data, value: 0n };
   await client.call(tx);
   const estimate = await client.estimateGas(tx);
   if (estimate > GAS_CAP) throw new Error('This transaction exceeds the Ethereum gas limit.');
@@ -270,7 +266,7 @@ async function send(client, provider, from, to, data, value, expectedChainId, si
           from,
           to,
           data,
-          value: toHex(value),
+          value: '0x0',
           gas: toHex(padded > GAS_CAP ? GAS_CAP : padded),
         },
       ],
@@ -292,18 +288,11 @@ export async function createVault(
   const address = await checkedPrediction(client, keys, d);
   const code = await client.getCode({ address });
   if (code && code !== '0x') throw new Error('This vault already exists. Open it instead.');
+  const rawMLKey = hex(keys.mlKey, 1312, 'ML public key');
+  if (mlKeyCommitment(rawMLKey) !== args[1]) throw new Error('The ML public key and commitment differ.');
   const payer = await gasPayer(provider, d.chainId, wallet);
-  const data = encodeFunctionData({ abi: factoryAbi, functionName: 'createVault', args });
-  const hash = await send(
-    client,
-    provider,
-    payer,
-    d.factory,
-    data,
-    CREATION_FEE,
-    d.chainId,
-    wallet.signal,
-  );
+  const data = encodeFunctionData({ abi: factoryAbi, functionName: 'createVault', args: [...args, rawMLKey] });
+  const hash = await send(client, provider, payer, d.factory, data, d.chainId, wallet.signal);
   const receipt = await client.waitForTransactionReceipt({ hash });
   const created = receipt.logs.some((log) => {
     if (getAddress(log.address) !== getAddress(d.factory)) return false;
@@ -411,7 +400,8 @@ export async function submitWithdrawal(
   const d = official(deployment);
   const p = verifySignedWithdrawal(input, d.chainId);
   const v = await inspectVault(client, p.vault, d);
-  if (v.slhKeyHash !== keccak256(p.slhKey) || v.mlKeyHash !== keccak256(p.mlKey))
+  const prepared = prepareMLKey(p.mlKey);
+  if (v.slhKeyHash !== keccak256(p.slhKey) || v.mlKeyHash !== keccak256(prepared))
     throw new Error('The signatures belong to a different vault.');
   if (v.nonce !== BigInt(p.withdrawal.nonce))
     throw new Error('The vault nonce changed. Prepare a fresh withdrawal.');
@@ -429,7 +419,7 @@ export async function submitWithdrawal(
   const data = encodeFunctionData({
     abi: vaultAbi,
     functionName: 'withdraw',
-    args: [p.withdrawal, p.slhKey, p.slhSignature, p.mlKey, p.mlSignature],
+    args: [p.withdrawal, p.slhKey, p.slhSignature, toHex(prepared), p.mlSignature],
   });
-  return send(client, provider, payer, p.vault, data, 0n, d.chainId, wallet.signal);
+  return send(client, provider, payer, p.vault, data, d.chainId, wallet.signal);
 }

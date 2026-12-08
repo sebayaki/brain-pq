@@ -517,14 +517,34 @@ textarea::placeholder {
 }
 .footer {
   flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 16px;
+  gap: 12px 20px;
   border-top: 1px solid var(--line);
   padding-block: 19px 24px;
   color: var(--quiet);
 }
+.footer-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin-inline-start: auto;
+  font-size: 12px;
+}
+.footer-author strong {
+  color: var(--ink);
+  font-weight: 550;
+}
+.donate-button {
+  min-height: 32px;
+  padding: 3px 12px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  color: var(--pine);
+  font-weight: 550;
+}
+.donate-button:hover {
+  background: var(--wash);
+}
 .footer-link {
-  margin-left: auto;
   min-height: 32px;
   font-size: 12px;
   text-decoration: underline;
@@ -723,8 +743,13 @@ dialog p {
     margin-top: 19px;
   }
   .footer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
     padding: 14px 0 18px;
   }
+  .footer-author, .release-version { justify-self: end; }
+  .footer-link { justify-self: start; }
   .build-state {
     font-size: 10px;
     gap: 6px;
@@ -734,13 +759,6 @@ dialog p {
   .frame {
     width: calc(100% - 28px);
   }
-  .footer {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 2px 16px;
-  }
-  .footer .build-state { grid-column: 1 / -1; }
-  .footer-link { margin-left: 0; justify-self: start; }
 }
 @media (prefers-reduced-motion: no-preference) {
   button,
@@ -828,6 +846,29 @@ input[aria-invalid='true'] {
   background-color: var(--panel);
   border-bottom: 1px solid var(--line);
 }
+.donation-dialog { max-width: 400px; }
+.donation-content {
+  padding: 20px clamp(16px, 4vw, 26px) 24px;
+}
+.donation-recipient {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--wash);
+  border-radius: 6px;
+  padding: 4px 8px 4px 14px;
+  margin-bottom: 18px;
+}
+.donation-recipient code {
+  font: 15px/1.5 var(--mono);
+  user-select: all;
+}
+.donation-status {
+  display: block;
+  font-size: 13px;
+  color: var(--pine);
+}
+.donation-status:not(:empty) { margin-top: 10px; }
 .guide-content {
   padding: 0 26px 12px;
 }

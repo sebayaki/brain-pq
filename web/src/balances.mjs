@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 import { NETWORK, networkName } from './network.mjs';
 
 const ether = { symbol: 'ETH', decimals: 18, contract: null };
