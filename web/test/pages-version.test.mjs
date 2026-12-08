@@ -3,8 +3,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { nextPagesVersion } from '../../scripts/pages-version.mjs';
 
-test('starts at 1.0.0 and defaults to a single patch increment', () => {
-  assert.equal(nextPagesVersion('1.0.0'), '1.0.0');
+test('starts at 0.1.0 and defaults to a single patch increment', () => {
+  assert.equal(nextPagesVersion('0.1.0'), '0.1.0');
+  assert.equal(nextPagesVersion('0.8.1', '0.8.1'), '0.8.2');
+  assert.equal(nextPagesVersion('0.9.0', '0.8.1'), '0.9.0');
+  assert.equal(nextPagesVersion('1.0.0', '0.9.0'), '1.0.0');
+  assert.throws(() => nextPagesVersion('1.0.0'));
   assert.equal(nextPagesVersion('1.4.9', '1.4.9'), '1.4.10');
   assert.throws(() => nextPagesVersion('2.0.0'));
 });
