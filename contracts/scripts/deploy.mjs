@@ -7,8 +7,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { concat, createPublicClient, createWalletClient, encodeDeployData, formatUnits, getAddress, getCreate2Address, keccak256, parseTransaction, recoverTransactionAddress } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { networkFor, transactionGas } from '../../web/src/network.mjs';
+import release from '../../web/src/deployment.json' with { type: 'json' };
 import plan from './mainnet-create2.json' with { type: 'json' };
-import { deploymentSettings, getDeploymentCode, publishManifest, verifyDeployment } from './verify-deployment.mjs';
+import { deploymentSettings, getDeploymentCode, publishManifest, readArtifact, verifyDeployment } from './verify-deployment.mjs';
 
 const contracts = fileURLToPath(new URL('../', import.meta.url));
 
@@ -29,6 +30,8 @@ export async function checkDeploymentBalance(client, address, tx) {
 
 async function buildPlan() {
   execFileSync('forge', ['build', '--skip', 'test', '--quiet'], { cwd: contracts, stdio: 'inherit' });
+  const vault = await readArtifact('BrainPQVault');
+  assert.ok(release.vaultCreationCode === vault.bytecode.object, 'The client registry does not match the compiled vault. Use the registry from this release.');
   const helperRuntime = '0x' + (await readFile(join(contracts, 'src/vendor/fireblocks/f1600_170.hex'), 'utf8')).trim();
   const { SLHDSA128s, KeccakHelper, MLDSA44 } = plan.contracts;
   const constructors = [
@@ -38,7 +41,7 @@ async function buildPlan() {
     ['BrainPQFactory', [SLHDSA128s.address, MLDSA44.address]],
   ];
   return Promise.all(constructors.map(async ([name, args]) => {
-    const { abi, bytecode } = JSON.parse(await readFile(join(contracts, 'out', name + '.sol', name + '.json'), 'utf8'));
+    const { abi, bytecode } = await readArtifact(name);
     const init = encodeDeployData({ abi, bytecode: bytecode.object, args });
     const entry = plan.contracts[name];
     assert.equal(keccak256(init), entry.initCodeHash, name + ' build differs from the pinned init code');
@@ -67,7 +70,7 @@ async function deploy() {
   assert.ok(await matchesDeployment(client, { address: plan.proxy, runtimeCodeHash: plan.proxyCodeHash }), 'Canonical CREATE2 deployer is missing');
   // Check the entire build and every occupied address before the first transaction.
   const existing = await Promise.all(steps.map(step => matchesDeployment(client, step)));
-  const records = join(contracts, 'deployments', target);
+  const records = join(contracts, 'deployments', target, plan.contracts.BrainPQFactory.address);
   let wallet;
   if (existing.includes(false)) {
     assert.ok(key && /^[0-9a-f]{64}$/i.test(key), 'Set TEST_PRIVATE_KEY to a 32-byte Ethereum private key in .env');

@@ -15,6 +15,8 @@ export function deploymentFor(chainId) {
   networkFor(chainId);
   const recorded = release.networks[chainId];
   if (recorded && recorded.chainId !== chainId) throw new Error('Deployment manifest chain ID mismatch.');
+  if (recorded && Object.entries(expected).some(([key, value]) => recorded[key] !== value))
+    throw new Error('Deployment manifest does not match the pinned infrastructure.');
   // The shared CREATE2 plan contains no claimed transaction hashes or deployment block.
   // Either form must pass the same live code, verifier and address checks.
   return { chainId, ...(recorded || expected), vaultCreationCode: release.vaultCreationCode };

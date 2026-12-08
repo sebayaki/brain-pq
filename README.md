@@ -62,17 +62,16 @@ The 256-bit root yields at most $2^{256}$ distinct seed pairs. With a known emai
 - **Key preparation trades creation gas for cheaper withdrawals.** The factory expands the 1,312-byte ML public key once. It commits to 20,544 bytes comprising the public-key digest, transformed public vector, and expanded matrix. The client regenerates these public bytes offline and includes them with each withdrawal. The vault checks their hash before running both verifiers. [Solidity preparation](contracts/src/MLDSAKey.sol) · [Client preparation](web/src/prepared-ml-key.mjs)
 - **A verifier bug can lock funds.** The on-chain ML-DSA-44 verifier and its Keccak helper use unaudited research code from Fireblocks. If either signature verifier consistently rejects a vault’s valid signatures, even the owner can lose access to its funds. The factory checks a minimum count of large centered coefficients. Honest key generation is established locally by the client. The shared Keccak helper is bound by runtime hash. Its underlying permutation bytecode has no preserved source generator. [Pinned upstream safety report](https://github.com/fireblocks-labs/evm-ml-dsa-verifier/blob/cca262b537a5ac2ee55efb427e5c61de0308e566/docs/SAFETY.md) · [Helper provenance](https://github.com/fireblocks-labs/evm-ml-dsa-verifier/blob/cca262b537a5ac2ee55efb427e5c61de0308e566/helpers/README.md)
 
-A local Anvil Amsterdam replay used the same Sepolia ETH withdrawal instruction and both original signatures. Gas includes calldata. Signatures, recipient state, token contracts and network gas schedules affect actual costs. [Original withdrawal receipt](https://sepolia.etherscan.io/tx/0x9ef7bda8534f99339c3287df159f82a18f9f2aa93726d6c791c67c647c39f5c5)
+A local Anvil benchmark measured average transaction gas for the same operations at two Solidity optimizer settings. Actual costs depend on the inputs, signatures, recipient state and network gas schedule.
 
-| Operation | v0.9.1 | Prepared ML key |
+| Operation | 200 runs | 20,000 runs |
 | :--- | ---: | ---: |
-| Create one vault | 5,515,030 gas | 13,376,545 gas |
-| Withdraw ETH | 13,089,112 gas | 3,717,097 gas |
-| Withdrawal calldata | 12,132 bytes | 31,364 bytes |
+| Create a vault (3 transactions) | 8,639,552 gas | 7,578,949 gas |
+| Withdraw ETH (4 transactions) | 3,619,027 gas | 3,205,422 gas |
 
 ## Build and verify
 
-The following commands run from the repository root with Node.js **26.14.0**, Foundry **1.10.1** and Solidity **0.8.39**.
+The following commands run from the repository root with Node.js **26.14.0**, Foundry **1.10.1** and Solidity **0.8.39**. The release build uses Cancun, via-IR and **20,000 optimizer runs**.
 
 ```sh
 npm ci
@@ -114,7 +113,9 @@ npm run deploy -- arc
 npm run deploy -- sepolia
 ```
 
-Each command signs locally and pays network gas for up to four CREATE2 transactions. All targets use the same salts and predicted factory address, `0x99fac7694d5005650b2341a4136320772D17cc18`. The command verifies the canonical deployer, all four init code hashes, and the deployed runtime at each address. Rerunning skips matching contracts and checks for pending transactions recorded in `contracts/deployments/<network>/`. After confirmation the script verifies all four original transactions, checks the vault prediction and updates the release registry. If contracts were deployed separately, compile the contracts and run `npm run verify:deployment -- <network> <slh-tx> <helper-tx> <ml-tx> <factory-tx>` using an archive RPC for that network. Review and commit the resulting `web/src/deployment.json` to include the receipt-backed deployment in the offline client. The registry contains public deployment data only. [Pinned addresses, salts and code hashes](contracts/scripts/mainnet-create2.json) · [CREATE2 deployer specification](https://eips.ethereum.org/EIPS/eip-7997)
+Each command signs locally and pays network gas for up to four CREATE2 transactions. All targets use the same salts and predicted factory address, `0x99facb5e356c63bff8E92c10Eec707777298d3C5`. The script checks the client’s vault creation code, the canonical deployer, all four init code hashes and the deployed runtime at each address. Rerunning skips matching contracts and resumes pending transactions from `contracts/deployments/<network>/<factory-address>/`. [Pinned addresses, salts and code hashes](contracts/scripts/mainnet-create2.json) · [CREATE2 deployer specification](https://eips.ethereum.org/EIPS/eip-7997)
+
+After confirmation the script verifies the four original transactions, checks the vault prediction and updates the release registry. If contracts were deployed separately, compile the contracts and run `npm run verify:deployment -- <network> <slh-tx> <helper-tx> <ml-tx> <factory-tx>` using an archive RPC for that network. Review and commit the resulting `web/src/deployment.json` to include the verified deployment in the offline client. The registry contains public deployment data only.
 
 Development releases use `0.x.y`. Increment the minor version for features, layout changes or incompatible changes to vault recovery. Pages increments the patch for other changes on `main`. Reserve **v1.0.0** for the first production release.
 

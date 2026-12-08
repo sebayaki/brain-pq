@@ -46,7 +46,7 @@ export function deploymentSettings(network) {
   return { chain: network, transport: http(`https://${slug}.g.alchemy.com/v2/${encodeURIComponent(key)}`) };
 }
 
-async function artifact(name) {
+export async function readArtifact(name) {
   const url = new URL(`../out/${name}.sol/${name}.json`, import.meta.url);
   return JSON.parse(await readFile(url, 'utf8'));
 }
@@ -111,7 +111,7 @@ export async function verifyDeployment(client, hashes, chainId) {
   const network = networkFor(chainId);
   assert.equal(await client.getChainId(), network.id, 'RPC chain ID differs from the selected network');
   const [slhBuild, helperBuild, mlBuild, factoryBuild, vaultBuild] = await Promise.all(
-    ['SLHDSA128s', 'KeccakHelper', 'MLDSA44', 'BrainPQFactory', 'BrainPQVault'].map(artifact),
+    ['SLHDSA128s', 'KeccakHelper', 'MLDSA44', 'BrainPQFactory', 'BrainPQVault'].map(readArtifact),
   );
   const helperRuntime = '0x' + (await readFile(new URL('../src/vendor/fireblocks/f1600_170.hex', import.meta.url), 'utf8')).trim();
   const [slh, helper] = await Promise.all([
@@ -184,8 +184,7 @@ export async function publishManifest(manifest) {
     const canonical = manifest.factory === pinned.BrainPQFactory.address &&
       manifest.mlVerifier === pinned.MLDSA44.address && manifest.slhVerifier === pinned.SLHDSA128s.address &&
       manifest.keccakHelper === pinned.KeccakHelper.address;
-    const current = entries.networks[manifest.chainId];
-    assert.ok(canonical || (current && current.factory === manifest.factory), 'Only the pinned infrastructure can be published');
+    assert.ok(canonical, 'Only the pinned infrastructure can be published');
     assert.equal(manifest.vaultCreationCode, entries.vaultCreationCode, 'Vault creation code differs from this release');
     const { vaultCreationCode, ...receipt } = manifest;
     entries.networks[manifest.chainId] = receipt;

@@ -3,28 +3,28 @@
   "proxyCodeHash": "0x2fa86add0aed31f33a762c9d88e807c475bd51d0f52bd0955754b2608f7e4989",
   "contracts": {
     "SLHDSA128s": {
-      "salt": "0x0000000000000000000000000000000000000000000000001200000000000000",
-      "address": "0x99033E45A782af24Ef5aF1DFeBB3E037ACbb25F1",
-      "initCodeHash": "0xe47ba89a66d1d26c1fd5f32c231b44fb9c2f921afd1bc32f63d3f8b2bc323c27",
-      "runtimeCodeHash": "0xe8b118c3cb8c037a67999bc4b1f56171c6e2ec268aa4c5c0e50e3586d2d74714"
+      "salt": "0xadd10d021c95afff9a5c6c563492c0a55bcab801502da080e6ed8531e308b1c3",
+      "address": "0x99a7c66e09B56bE5aB07708df4f9ca20F6Aad21b",
+      "initCodeHash": "0x2b46d326c895e52c6cb38ebba403e7e9178afba06aaa1d84d3cb28ee44748a75",
+      "runtimeCodeHash": "0xd409a789b52b7617beff6e4c943ad908ea4411ef6f74c3212b4deb636ad84c7a"
     },
     "KeccakHelper": {
-      "salt": "0x0000000000000000000000000000000000000000000000004300000000000000",
-      "address": "0x99CdfFA488e0B3e728EEA806Fb30D625e1052c9c",
+      "salt": "0xadd10d021c95afff9a5c6c563492c0a55bcab801502da08029ec8531e308b1c3",
+      "address": "0x991A8B06eA8f6Be90bc86ce2e649D352D44516A5",
       "initCodeHash": "0x0741162121cabafb55f3c1a3bea9c3b3998ae8e82bea7d48ab099f313afeb402",
       "runtimeCodeHash": "0x4afb4435879cdf8e50474c7aab2bc3a679caed432550ad6dba64f509309a817b"
     },
     "MLDSA44": {
-      "salt": "0x0000000000000000000000000000000000000000000000009003000000000000",
-      "address": "0x99Ee5E1DF67B4556C02414e33632bFb1b2f34207",
-      "initCodeHash": "0x27060142f91c57ccde19c39a7327abe7b8b7c66227c707b4ee67be54ab61e820",
-      "runtimeCodeHash": "0x3bf36a78291cdab786942552cdda97e2811eb69f7c7232e532958db2f34a4c24"
+      "salt": "0xadd10d021c95afff9a5c6c563492c0a55bcab801502da080e1ec8531e308b1c3",
+      "address": "0x99C8F75A592E916288892aa723F653Ed9Ba9634B",
+      "initCodeHash": "0xd08063debe23a28fee3bdc7e2dabe9ce31e68d18ad85b27b8c57d816a3a0c617",
+      "runtimeCodeHash": "0xa901ec70ddbe94923ae08ca2f5a670b2600ee2f2a2836ea1954080a5c541a4da"
     },
     "BrainPQFactory": {
-      "salt": "0x0000000000000000000000000000000000000000000000008c098f0000000000",
-      "address": "0x99fac7694d5005650b2341a4136320772D17cc18",
-      "initCodeHash": "0x26c3442ad3e8112eea9b3fd74830c5456aa6589923efe7fdc6263530eda7bc02",
-      "runtimeCodeHash": "0x68091f1b30b446a4e18ce862a7d1d24e8894e9e6dbdf224d85efadf76aa05e42"
+      "salt": "0xadd10d021c95afff9a5c6c563492c0a55bcab801502da080b812f631e308b1c3",
+      "address": "0x99facb5e356c63bff8E92c10Eec707777298d3C5",
+      "initCodeHash": "0xb5c3d66f287a050ab361d58db8080efefbc2cf8a970ad7cfef5ccaa2131f937f",
+      "runtimeCodeHash": "0xbc60596d62ef41def5ea3a679ca33563f4c8be95e47cfb2df8bf8903a4a97f6f"
     }
   }
 }

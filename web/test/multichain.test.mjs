@@ -4,6 +4,8 @@ import test from 'node:test';
 import { keccak256, toHex, zeroAddress } from 'viem';
 import { DEFAULT_NETWORK, NETWORKS, networkFor } from '../src/network.mjs';
 import { deploymentFor } from '../src/deployments.mjs';
+import release from '../src/deployment.json' with { type: 'json' };
+import plan from '../../contracts/scripts/mainnet-create2.json' with { type: 'json' };
 import { lookupOwnerVault, predictVault, publicClient, withdrawalDigest } from '../src/chain.mjs';
 import { searchVaults } from '../src/vault-search.mjs';
 import { assetsForNetwork } from '../src/balances.mjs';
@@ -23,6 +25,24 @@ function reader(predict, code = '0x') {
     })[functionName],
   };
 }
+
+test('accepts published receipts only for the factory and runtime hashes in this release', (t) => {
+  for (const network of NETWORKS) {
+    assert.equal(deploymentFor(network.id).factory, plan.contracts.BrainPQFactory.address);
+  }
+  const manifest = { ...deployment, transactions: { factory: hash } };
+  const original = release.networks[1];
+  t.after(() => {
+    if (original) release.networks[1] = original;
+    else delete release.networks[1];
+  });
+  release.networks[1] = manifest;
+  assert.deepEqual(deploymentFor(1).transactions, manifest.transactions);
+  for (const stale of [{ factory: zeroAddress }, { mlCodeHash: toHex(0n, { size: 32 }) }]) {
+    release.networks[1] = { ...manifest, ...stale };
+    assert.throws(() => deploymentFor(1), /pinned infrastructure/);
+  }
+});
 
 test('holds an undeployed address back until the selected factory reproduces the prediction', async () => {
   assert.deepEqual(await lookupOwnerVault(reader(predicted), keys, fixture), { address: predicted, vault: null });
