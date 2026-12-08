@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="{{CSP}}">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="only light">
   <meta name="theme-color" content="#f7f6f0">
@@ -34,7 +35,7 @@
 <body class="brainpq">
 <a class="skip" href="#main">Skip to vault</a>
 <header class="topbar"><div class="frame top-inner">
-  <div class="brand-group"><button class="brand" id="brand-home" aria-label="BrainPQ home"><img src="{{MARK}}" width="43" height="43" alt=""><span>Brain<span class="brand-pq">PQ</span></span></button><span class="site-network"><i id="network-mark"></i><span data-network></span></span></div>
+  <button class="brand" id="brand-home" aria-label="BrainPQ home"><img src="{{MARK}}" width="43" height="43" alt=""><span>Brain<span class="brand-pq">PQ</span></span></button>
   <nav class="resources" aria-label="Resources">
     <button class="resource-link" type="button" data-action="guide" aria-label="Guide" aria-haspopup="dialog"><i data-icon="book"></i><span>Guide</span></button>
     <a class="resource-link" aria-label="GitHub repository" href="https://github.com/sebayaki/brain-pq" target="_blank" rel="noreferrer"><i data-icon="github"></i><span>GitHub</span></a>
@@ -162,7 +163,7 @@
   <section id="workspace-page" hidden></section>
 </main>
 <footer class="frame footer">
-  <span class="build-state"><span class="research-dot"></span>Research preview <span class="foot-divider">/</span> <span data-network></span></span>
+  <span class="build-state"><span class="research-dot"></span>Research preview</span>
   <div class="footer-author">
     <span>Made by <strong>sebayaki.eth</strong></span>
     <button class="donate-button" type="button" data-action="donate" aria-haspopup="dialog" aria-controls="donate">Donate</button>
@@ -234,8 +235,6 @@
   </div>
 </dialog>
 <div id="toast" role="status" hidden></div>
-<script id="strength-worker" type="application/octet-stream">{{ESTIMATOR}}</script>
-<script id="key-worker" type="application/octet-stream">{{WORKER}}</script>
 <script id="offline-template" type="application/octet-stream">{{TEMPLATE}}</script>
 <script id="application">{{APP}}</script>
 </body></html>

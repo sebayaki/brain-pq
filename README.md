@@ -88,7 +88,7 @@ FOUNDRY_PROFILE=fork forge test -vv
 
 To exercise vault creation and both signatures locally, start Anvil on the desired chain ID. For Ethereum, run `anvil --chain-id 1 --hardfork cancun` and `node contracts/scripts/smoke-prepared-vault.mjs 8545 ethereum` in another terminal. For Sepolia, use `anvil --chain-id 11155111 --hardfork amsterdam --gas-limit 200000000` and pass `sepolia` instead. The smoke test accepts only a loopback Anvil node and estimates deployment gas on that node.
 
-Open `dist/index.html` directly, or choose **Offline Client** in the app to save the single-file client. Key recovery works offline. Fetching balances and submitting transactions require a connection. The build writes the HTML checksum to `dist/SHA256SUMS.txt`.
+Open `dist/index.html` directly, or choose **Offline Client** in the app to save the single-file client. Key recovery works offline. Fetching balances and submitting transactions require a connection. The page's Content Security Policy pins the application script and stylesheet by SHA-256. The script includes both the key and strength-estimation workers. Connections are restricted to the configured RPC providers and token indexes. The build writes the HTML checksum to `dist/SHA256SUMS.txt`.
 
 The client starts on Sepolia and remembers your network selection. Published deployments are generated from transaction receipts. A network awaiting receipt publication can use the pinned CREATE2 plan only after the live factory, its verifiers and the predicted vault address pass the same checks. [Release registry](web/src/deployment.json)
 

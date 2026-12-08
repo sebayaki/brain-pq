@@ -70,6 +70,32 @@ test('offers creation only for new vaults and allows mismatched unlock inputs to
   assert.doesNotMatch(mismatch, /data-action="create"|Predicted vault address|Holdings/);
 });
 
+test('places the chain picker only after passphrase lookup settles', () => {
+  const render = (state) => panelMarkup({ mode: 'owner', address, ...state });
+  for (const state of [
+    { checkingVerification: true },
+    { absent: true, scanning: true },
+    { absent: true, scanning: true, foundChains: [8453] },
+    { scanning: true, connectionError: 'RPC unavailable' },
+  ]) {
+    const html = render(state);
+    assert.match(html, /role="status"[^>]*>[\s\S]*?Checking for your vault/);
+    assert.doesNotMatch(html, /class="chain-trigger"|data-action="(?:create|copy|refresh)"|Ready to create|role="alert"/);
+    assert.match(html, /data-action="exit"/);
+    assert.ok(!html.includes(address));
+  }
+  for (const state of [{ verified: true }, { connectionError: 'RPC unavailable' }, {}]) {
+    const [header, content] = render(state).split('</header>');
+    assert.match(header, /class="chain-trigger"/);
+    assert.doesNotMatch(content, /class="chain-trigger"/);
+  }
+  for (const state of [{ absent: true }, { absent: true, scanning: true, userSelected: true }]) {
+    const [header, content] = render(state).split('</header>');
+    assert.doesNotMatch(header, /class="chain-trigger"/);
+    assert.match(content, /class="pf-chain-actions"><div class="chain-picker">[\s\S]*?data-action="create"/);
+  }
+});
+
 test('asks for fresh recovery inputs and explicit loss acknowledgement before wallet selection', () => {
   const creating = { mode: 'owner', address, absent: true, dialog: 'recovery' };
   const html = panelMarkup(creating);
