@@ -168,7 +168,11 @@ function identity(s) {
     ? `<div class="pf-native"><span>${(native?.stale || s.connectionError) && amount != null ? 'Last checked ETH balance' : 'ETH balance'}</span><p>${amount == null ? (s.loading ? '<i class="pf-loading-ledger" aria-label="Loading balance"></i>' : '<span class="pf-no-amount">Unavailable</span>') : `<strong title="${escape(amount)} ETH" aria-label="${escape(amount)} ETH">${escape(summaryAmount(amount))}</strong><small>ETH</small>`}</p></div>`
     : '';
   const copyLabel = s.copied ? 'Address copied' : 'Copy address';
-  const address = `<div class="pf-address"><span>${addressLabel}</span><div><code>${escape(s.address)}</code><button type="button" data-action="copy" class="pf-icon-button" data-copied="${!!s.copied}" aria-label="${copyLabel}" title="${copyLabel}">${glyph('copy', 16)}${glyph('check', 16)}</button></div></div>`;
+  const address = `<div class="pf-address">
+    <p class="pf-address-notice" id="vault-address-risk"><strong>Unaudited research preview.</strong> A contract bug could permanently lock your funds.</p>
+    <span>${addressLabel}</span>
+    <div><code>${escape(s.address)}</code><button type="button" data-action="copy" class="pf-icon-button" data-copied="${!!s.copied}" aria-label="${copyLabel}" aria-describedby="vault-address-risk" title="${copyLabel}">${glyph('copy', 16)}${glyph('check', 16)}</button></div>
+  </div>`;
   const creationLink = s.createHash ? txLink(s.createHash) : '';
   if (owner && s.absent && !s.verified && !s.loading && !s.connectionError) {
     return `${heading}<section class="pf-creation" aria-label="Vault creation">

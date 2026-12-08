@@ -16,30 +16,22 @@ function mobileLandingPage() {
   return '';
 }
 
-export function chooseGasWallet(registry, { signal, purpose } = {}) {
-  if (signal?.aborted || document.querySelector('dialog.wallet-picker[open]')) {
-    return Promise.resolve(null);
-  }
-  const dialog = document.createElement('dialog');
-  dialog.className = 'portfolio-dialog wallet-picker';
-  dialog.setAttribute('aria-labelledby', 'wallet-picker-title');
-  dialog.setAttribute('aria-describedby', 'wallet-picker-purpose');
+export function walletPickerMarkup(purpose, { landing, offline }) {
   const creation = purpose === 'create';
-  const landing = mobileLandingPage();
   const guidance = landing
     ? creation
       ? 'Open BrainPQ in your wallet app to start a new session.'
       : 'Open BrainPQ in your wallet app, unlock your vault, and enter the transfer again.'
-    : location.protocol === 'file:'
+    : offline
       ? 'Open this file in a desktop browser with your wallet extension enabled. The extension may need permission to access local files.'
       : 'Enable a wallet extension in this browser, or open BrainPQ in the browser inside your mobile wallet.';
-  dialog.innerHTML = `<header>
+  return `<header>
       <h2 id="wallet-picker-title" tabindex="-1" autofocus>Choose a wallet</h2>
       <button type="button" class="pf-close" aria-label="Close wallet chooser">${icon('close', 18)}</button>
     </header>
     <p id="wallet-picker-purpose">${
       creation
-        ? `The wallet you choose pays <strong>0.01 ${NETWORK.testnet ? NETWORK.name + ' ' : ''}ETH</strong> plus network gas to create this vault.`
+        ? 'The wallet you choose pays only network gas to create this vault.'
         : `This wallet pays network gas on ${NETWORK.name} to submit your signed withdrawal.`
     }</p>
     <div class="wallet-options" role="group" aria-label="Available wallets"></div>
@@ -54,6 +46,20 @@ export function chooseGasWallet(registry, { signal, purpose } = {}) {
       }
       <button type="button" class="pf-button pf-quiet">Check again</button></div>
     <p class="pf-sr" role="status"></p>`;
+}
+
+export function chooseGasWallet(registry, { signal, purpose } = {}) {
+  if (signal?.aborted || document.querySelector('dialog.wallet-picker[open]')) {
+    return Promise.resolve(null);
+  }
+  const dialog = document.createElement('dialog');
+  dialog.className = 'portfolio-dialog wallet-picker';
+  dialog.setAttribute('aria-labelledby', 'wallet-picker-title');
+  dialog.setAttribute('aria-describedby', 'wallet-picker-purpose');
+  dialog.innerHTML = walletPickerMarkup(purpose, {
+    landing: mobileLandingPage(),
+    offline: location.protocol === 'file:',
+  });
   const options = dialog.querySelector('.wallet-options');
   const empty = dialog.querySelector('.wallet-empty');
   const refresh = empty.querySelector('button');

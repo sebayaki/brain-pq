@@ -149,6 +149,13 @@
   min-width: 0;
   max-width: 100%;
 }
+.pf-address-notice {
+  margin: 0 0 12px;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid currentColor;
+  color: #ffe1aa;
+  font: 13px/1.5 var(--sans);
+}
 .pf-address > span,
 .pf-native > span {
   display: block;
@@ -1099,6 +1106,7 @@
     color: CanvasText;
   }
   .pf-mode,
+  .pf-address-notice,
   .pf-address > span,
   .pf-address code,
   .pf-native > span,

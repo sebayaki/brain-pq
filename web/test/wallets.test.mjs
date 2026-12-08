@@ -8,6 +8,7 @@ import {
   walletErrorMessage,
 } from '../src/wallets.mjs';
 import { CHAIN_HEX, NETWORK } from '../src/network.mjs';
+import { walletPickerMarkup } from '../src/wallet-picker.mjs';
 
 const account = '0x00000000000000000000000000000000000000A1';
 const wallet = () => ({
@@ -22,6 +23,15 @@ function announce(target, provider, name, uuid, icon = '') {
     }),
   );
 }
+
+test('the creation wallet chooser quotes only network gas', () => {
+  const page = { landing: '', offline: false };
+  const creation = walletPickerMarkup('create', page);
+  assert.match(creation, /id="wallet-picker-purpose">The wallet you choose pays only network gas to create this vault\.<\/p>/);
+  assert.doesNotMatch(creation, /0\.01\b|creation fee/i);
+  const withdrawal = walletPickerMarkup('withdraw', page);
+  assert.ok(withdrawal.includes(`This wallet pays network gas on ${NETWORK.name} to submit your signed withdrawal.`));
+});
 
 test('discovers multiple EIP-6963 wallets without account access and suppresses repeats and the default shim', () => {
   const target = new EventTarget(),
