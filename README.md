@@ -13,22 +13,22 @@ An Ethereum vault you recover from a passphrase. **Every withdrawal requires two
   <img src="web/assets/readme-flow.svg" width="388" alt="The hash-based SLH-DSA key and the lattice-based ML-DSA key sign the same withdrawal. The vault requires both signatures.">
 </p>
 
-**Sepolia research preview.** The contracts have not been independently audited. Use test assets only.
+**Sepolia research preview. Use at your own risk.** BrainPQ’s contracts are unaudited. Review the client and contract code and verify the deployment before use. Use test assets only.
 
 ## Using a vault
 
-1. **Create or find a vault.** Enter a passphrase and optional email salt. The client derives both keys and predicts the vault address on your device. Before creating a vault, re-enter the inputs to verify that they recover the same address and acknowledge that lost inputs cannot be reset. Anyone can pay the **0.01 Sepolia ETH** creation fee plus gas. Paying for deployment grants no withdrawal rights.
+1. **Create or find a vault.** Enter a passphrase and optional email salt. The client derives both keys and predicts the vault address on your device. Before creating a vault, re-enter the inputs to verify that they recover the same address and acknowledge that lost inputs cannot be reset. Any wallet can create the vault for the cost of network gas. Withdrawals require both signatures, even from the wallet that created it.
 2. **Receive or watch.** After creation is confirmed, send ETH, ERC-20 tokens, ERC-721 NFTs or ERC-1155 items to the vault address. **Watch vault** opens a verified vault's holdings with just its address.
-3. **Withdraw.** Unlock with the same inputs, choose **Send** on a holding and review the transfer. **Sign transfer** produces both signatures locally. **Submit with wallet** lets any Ethereum wallet broadcast and pay gas. BrainPQ charges no deposit or withdrawal fee.
+3. **Withdraw.** Unlock with the same inputs, choose **Send** on a holding and review the transfer. **Sign transfer** produces both signatures locally. **Submit with wallet** lets any Ethereum wallet broadcast and pay gas.
 
 ## Security model
 
 ### Two checks on the same instruction
 
-The vault stores a Keccak-256 commitment to each public key. For a withdrawal digest $d$, it checks both keys against those commitments and enforces the following rule.
+The vault commits to the raw SLH public key and the canonical prepared ML public key with Keccak-256. For a withdrawal digest $d$, it checks both keys against those commitments and enforces the following rule.
 
 ```math
-\operatorname{Verify}_{\mathrm{SLH}}(pk_s, d, \sigma_s) \;\land\; \operatorname{Verify}_{\mathrm{ML}}(pk_m, d, \sigma_m)
+\mathrm{Verify}_{\mathrm{SLH}}(pk_s, d, \sigma_s) \;\land\; \mathrm{Verify}_{\mathrm{ML}}(pk_m, d, \sigma_m)
 ```
 
 | Signature scheme | Built on | NIST target | Public key | Signature |
@@ -56,7 +56,16 @@ The 256-bit root yields at most $2^{256}$ distinct seed pairs. With a known emai
 
 - **Lost or exposed inputs affect both keys.** Anyone who learns the passphrase and salt can regenerate both. There is no password reset, administrator override or key rotation.
 - **The client and chain remain trusted.** A compromised browser or modified HTML can capture the inputs or sign the wrong transfer. Ethereum consensus and the on-chain verifier implementations are also part of the security model. Transfers are public, and holdings lookups reveal the vault address to public network services.
-- **On-chain verification costs gas.** The two signatures alone occupy **10,276 bytes**. One confirmed Sepolia ETH withdrawal used **13,089,112 gas**. Gas usage varies with the signatures and transfer. [Transaction receipt](https://sepolia.etherscan.io/tx/0x9ef7bda8534f99339c3287df159f82a18f9f2aa93726d6c791c67c647c39f5c5)
+- **Key preparation trades creation gas for cheaper withdrawals.** The factory expands the 1,312-byte ML public key once. It commits to 20,544 bytes comprising the public-key digest, transformed public vector, and expanded matrix. The client regenerates these public bytes offline and includes them with each withdrawal. The vault checks their hash before running both verifiers. [Solidity preparation](contracts/src/MLDSAKey.sol) · [Client preparation](web/src/prepared-ml-key.mjs)
+- **A verifier bug can lock funds.** The on-chain ML-DSA-44 verifier and its Keccak helper use unaudited research code from Fireblocks. If either signature verifier consistently rejects a vault’s valid signatures, even the owner can lose access to its funds. The factory checks a minimum count of large centered coefficients. Honest key generation is established locally by the client. The shared Keccak helper is bound by runtime hash. Its underlying permutation bytecode has no preserved source generator. [Pinned upstream safety report](https://github.com/fireblocks-labs/evm-ml-dsa-verifier/blob/cca262b537a5ac2ee55efb427e5c61de0308e566/docs/SAFETY.md) · [Helper provenance](https://github.com/fireblocks-labs/evm-ml-dsa-verifier/blob/cca262b537a5ac2ee55efb427e5c61de0308e566/helpers/README.md)
+
+A local Anvil Amsterdam replay used the same Sepolia ETH withdrawal instruction and both original signatures. Gas includes calldata. Signatures, recipient state, token contracts and network gas schedules affect actual costs. [Original withdrawal receipt](https://sepolia.etherscan.io/tx/0x9ef7bda8534f99339c3287df159f82a18f9f2aa93726d6c791c67c647c39f5c5)
+
+| Operation | v0.9.1 | Prepared ML key |
+| :--- | ---: | ---: |
+| Create one vault | 5,515,030 gas | 13,376,545 gas |
+| Withdraw ETH | 13,089,112 gas | 3,717,097 gas |
+| Withdrawal calldata | 12,132 bytes | 31,364 bytes |
 
 ## Build and verify
 
@@ -72,9 +81,13 @@ forge test
 FOUNDRY_PROFILE=fork forge test -vv
 ```
 
+To exercise the release manifest and web submission path end to end, start a disposable node with `anvil --chain-id 11155111 --hardfork amsterdam --gas-limit 200000000`. From the repository root run `node contracts/scripts/smoke-prepared-vault.mjs`. It deploys the shared contracts locally, creates a vault, and prints gas from two successive ETH withdrawal receipts.
+
 Open `dist/index.html` directly, or choose **Offline Client** in the app to save the single-file client. Key recovery works offline. Fetching balances and submitting transactions require a connection. The build writes the HTML checksum to `dist/SHA256SUMS.txt`.
 
-The Sepolia factory (chain ID `11155111`) uses CREATE2 to bind each address to its key commitments and verifiers. The deployment record pins the factory, verifiers and code hashes. [Factory on Sepolia](https://sepolia.etherscan.io/address/0x20bbeda9C78D4E689a5092a69d3571409b0E790a) · [Deployment record](web/src/deployment.json) · [Verification script](contracts/scripts/verify-sepolia.mjs)
+The Sepolia factory (chain ID `11155111`) was deployed at block **12,293,083**. The client pins the factory, both signature verifiers and the Keccak helper to their deployed code hashes. [Factory on Etherscan](https://sepolia.etherscan.io/address/0xe26c4d806d6E80C7A689F07577CACCe7FAd2D6D9) · [Addresses and deployment transactions](web/src/deployment.json)
+
+To reproduce the deployment checks, set `SEPOLIA_RPC_URL` to an archive endpoint and run `node contracts/scripts/verify-sepolia.mjs <slh-tx> <helper-tx> <ml-tx> <factory-tx>` after building the contracts. The script compares each deployment transaction and its on-chain code with the local build, checks the factory wiring and reproduces a CREATE2 vault address. [Verification script](contracts/scripts/verify-sepolia.mjs)
 
 Development releases use `0.x.y`. Increment the minor version for features, layout changes or incompatible changes to vault recovery. Pages increments the patch for other changes on `main`. Reserve **v1.0.0** for the first production release.
 
@@ -85,4 +98,10 @@ Development releases use `0.x.y`. Increment the minor version for features, layo
 
 ## License
 
-The BUSL-1.1 additional use grant permits production use, including modified clients, for vaults created through the official mainnet factory with its creation fee paid. Each version converts to MIT four years after its first public distribution. [License and grant](LICENSE) · [MIT terms](LICENSE-MIT)
+BrainPQ is distributed under the [MIT License](LICENSE).
+
+The Fireblocks ML-DSA kernels, helper runtime and adapted verifier use the upstream MIT license. [Vendored license](contracts/src/vendor/fireblocks/LICENSE) · [Pinned source](https://github.com/fireblocks-labs/evm-ml-dsa-verifier/tree/cca262b537a5ac2ee55efb427e5c61de0308e566)
+
+## Support BrainPQ
+
+If BrainPQ has been useful to you, you can donate ETH on Ethereum mainnet to **sebayaki.eth**. [Verify the recipient on ENS](https://app.ens.domains/sebayaki.eth)

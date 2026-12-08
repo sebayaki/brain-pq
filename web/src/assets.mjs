@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 import { decodeEventLog, padHex, parseAbi, parseAbiItem, toEventSelector } from 'viem';
 import { NETWORK } from './network.mjs';
 import { checkedAddress } from './chain.mjs';

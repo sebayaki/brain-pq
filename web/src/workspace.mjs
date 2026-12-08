@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
+import { mlKeyCommitment } from './prepared-ml-key.mjs';
 import { formatUnits, keccak256 } from 'viem';
 import {
   NotBrainPQVaultError,
@@ -550,7 +551,7 @@ export function initWorkspace({ root, getKeys, signDigest, verifyRecovery, notif
     if (s.mode !== 'owner' || !s.verified || s.address !== pkg?.vault)
       throw new Error('Unlock and verify this vault before submitting a transfer.');
     if (
-      !sameKeys(s.verified, { slhKeyHash: keccak256(pkg.slhKey), mlKeyHash: keccak256(pkg.mlKey) })
+      !sameKeys(s.verified, { slhKeyHash: keccak256(pkg.slhKey), mlKeyHash: mlKeyCommitment(pkg.mlKey) })
     )
       throw new Error('The signatures do not belong to this vault.');
     if (BigInt(pkg.withdrawal.deadline) <= BigInt(Math.floor(Date.now() / 1000)))

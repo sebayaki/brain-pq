@@ -1,9 +1,11 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 pragma solidity 0.8.39;
 
 import {BrainPQVault} from "../../src/BrainPQVault.sol";
 import {SLHDSA128s} from "../../src/SLHDSA128s.sol";
 import {MLDSA44} from "../../src/MLDSA44.sol";
+
+import {PreparedKeyFixture} from "./PreparedKeyFixture.sol";
 
 interface HybridVm {
     function readFileBinary(string calldata path) external view returns (bytes memory);
@@ -14,7 +16,7 @@ interface HybridVm {
     function setNonce(address account, uint64 value) external;
 }
 
-abstract contract HybridWithdrawal {
+abstract contract HybridWithdrawal is PreparedKeyFixture {
     HybridVm internal constant HYBRID_VM = HybridVm(address(uint160(uint256(keccak256("hevm cheat code")))));
     uint256 internal constant DEADLINE = 1_900_000_000;
     address private constant HYBRID_RECIPIENT = address(0xb200);
@@ -29,10 +31,10 @@ abstract contract HybridWithdrawal {
         // Each public key is followed by its OpenSSL 3.6.2 pure signature (empty context).
         bytes calldata slhKey = fixture[:32];
         bytes calldata slhSignature = fixture[32:7888];
-        bytes calldata mlKey = fixture[7888:9200];
+        bytes memory mlKey = this.prepare(fixture[7888:9200]);
         bytes calldata mlSignature = fixture[9200:];
         SLHDSA128s slh = new SLHDSA128s();
-        MLDSA44 ml = new MLDSA44();
+        MLDSA44 ml = deployMLVerifier();
         // CREATE from a fixed test sender binds the signed address independently of compiler output.
         address deployer = address(0xb100);
         HYBRID_VM.setNonce(deployer, 1);
@@ -48,8 +50,8 @@ abstract contract HybridWithdrawal {
         uint256 used = gasleft();
         vault.withdraw(w, slhKey, slhSignature, mlKey, mlSignature);
         used -= gasleft();
-        // Allow 1M gas for transaction overhead and cold accesses under the EIP-7825 cap.
-        require(used + 1_000_000 < 16_777_216, "Withdrawal exceeds transaction gas budget");
+        // Keep the complete hybrid call plus a conservative transaction allowance below 5M.
+        require(used + 1_000_000 < 5_000_000, "Withdrawal exceeds transaction gas budget");
         emit log_named_uint("Withdrawal call gas", used);
         require(vault.nonce() == 1 && address(vault).balance == 0 && HYBRID_RECIPIENT.balance == before + 123);
     }

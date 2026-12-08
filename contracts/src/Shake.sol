@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 pragma solidity 0.8.39;
 
 /// FIPS 202 SHAKE for byte-aligned inputs. Lanes use x + 5*y order.

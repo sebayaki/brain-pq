@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 const shapes = {
   book: '<path d="M12 5c-3-1.8-6.8-2.3-10-1.2v14c3.2-1.1 7-.6 10 1.2 3-1.8 6.8-2.3 10-1.2v-14C18.8 2.7 15 3.2 12 5zm0 0v14"/>',
   // mark-github-16 from GitHub Octicons (MIT), copyright (c) 2026 GitHub Inc.

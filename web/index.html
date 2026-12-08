@@ -104,7 +104,7 @@
           </div></div>
           <p class="input-note" id="email-hint">If you add an email salt, you’ll need the same one to unlock your vault.</p>
           <button class="primary continue" type="submit" id="derive"><span id="derive-label">Create or find a vault</span> <i data-icon="arrow"></i></button>
-          <p class="privacy"><i data-icon="lock"></i><span>Keys stay on this device. <span id="creation-hint">Confirm creation later in your wallet.</span></span></p>
+          <p class="privacy"><i data-icon="lock"></i><span>Your private keys stay in this tab’s memory until you lock the vault or close the tab.</span></p>
           <section class="resistance" id="resistance" aria-labelledby="resistance-title">
             <header class="resistance-head">
               <h3 id="resistance-title">Passphrase resistance</h3>
@@ -158,28 +158,46 @@
 </main>
 <footer class="frame footer">
   <span class="build-state"><span class="research-dot"></span>Research preview <span class="foot-divider">/</span> <span data-network></span></span>
+  <div class="footer-author">
+    <span>Made by <strong>sebayaki.eth</strong></span>
+    <button class="donate-button" type="button" data-action="donate" aria-haspopup="dialog" aria-controls="donate">Donate</button>
+  </div>
   <button class="footer-link" type="button" data-action="terms" aria-haspopup="dialog" aria-controls="terms">Terms &amp; Privacy</button>
   <span class="release-version">v{{VERSION}}</span>
 </footer>
+<dialog id="donate" class="info-dialog donation-dialog" aria-labelledby="donate-title">
+  <div class="dialog-head"><h2 id="donate-title">Support BrainPQ</h2><button class="icon-btn" type="button" data-dismiss aria-label="Close donation details"><i data-icon="close"></i></button></div>
+  <div class="donation-content">
+    <p>Send any amount of ETH on Ethereum mainnet.</p>
+    <div class="donation-recipient">
+      <code id="donation-recipient">sebayaki.eth</code>
+      <button class="icon-btn" type="button" id="copy-recipient" aria-label="Copy donation recipient"><i data-icon="copy"></i></button>
+    </div>
+    <a class="secondary" href="ethereum:sebayaki.eth@1">Open in wallet <i data-icon="upRight"></i></a>
+    <span class="donation-status" role="status" id="donation-status"></span>
+  </div>
+</dialog>
 <dialog id="guide" class="info-dialog" aria-labelledby="guide-title">
   <div class="dialog-head"><h2 id="guide-title">Vault guide</h2><button data-dismiss class="icon-btn" type="button" aria-label="Close guide"><i data-icon="close"></i></button></div>
   <div class="guide-content">
     <section><h3>Open or create a vault</h3><p>Enter a strong passphrase and, optionally, an email salt. Use the same spelling and capitalization each time. BrainPQ derives both keys on your device. Anyone who guesses your inputs can recover them.</p>
-    <p>Choose <strong>Create or find a vault</strong> to see its address. For a new vault, choose <strong>Create vault</strong> and re-enter your recovery inputs. BrainPQ checks that they produce the same address before you choose the wallet that pays for setup. That wallet gains no withdrawal rights. Wait for confirmation before depositing.</p>
+    <p>Choose <strong>Create or find a vault</strong> to see its address. For a new vault, choose <strong>Create vault</strong> and re-enter your recovery inputs. BrainPQ checks that they produce the same address before you choose the wallet that pays the network gas. That wallet gains no withdrawal rights. Wait for confirmation before depositing.</p>
     <p>Keep a private backup of your passphrase and the email salt you used. Anyone with those inputs can withdraw. If you lose them, BrainPQ cannot reset your vault or recover its funds.</p>
     <p><strong>Offline Client</strong> saves a copy you can use to recover your keys offline. When connected, choose <strong>Check vault</strong> in that copy to look up your vault.</p></section>
-    <section><h3>Two signatures for every withdrawal</h3><p>SLH-DSA signs using a hash tree. ML-DSA signs using a lattice. The vault checks both signatures against the same recipient, asset and amount.</p></section>
+    <section><h3>Two signatures for every withdrawal</h3>
+      <p>SLH-DSA signs using a hash tree. ML-DSA signs using a lattice. The vault checks both signatures against the same recipient, asset and amount.</p>
+      <p>BrainPQ uses unaudited research code from Fireblocks to check ML-DSA signatures on-chain. A bug could block withdrawals even with the correct keys. <strong>Use test assets only on <span data-network></span>.</strong></p>
+    </section>
     <section><h3>Watch a vault</h3><p>Choose <strong>Watch vault</strong> and enter a BrainPQ vault address on <span data-network></span>. The app verifies the vault before looking up its holdings through public network services. Verified vaults are saved on this device. To send an asset, unlock the vault with your original passphrase and email salt, if used.</p></section>
     <section><h3>Send an asset</h3><p>Choose <strong>Send</strong> beside a holding and review the recipient and amount. <strong>Sign transfer</strong> signs on this device. Then choose <strong>Submit with wallet</strong> to send the transfer to the network.</p></section>
-    <section><h3>Network and fees</h3><p>This build uses <span data-network></span>. BrainPQ charges no deposit or withdrawal fee. The contracts have not been independently audited.</p></section>
     <details><summary>Licenses and notices</summary><pre class="license-notes">{{NOTICES}}</pre></details>
   </div>
 </dialog>
 <dialog id="terms" class="info-dialog" aria-labelledby="terms-title">
   <div class="dialog-head"><h2 id="terms-title">Terms &amp; Privacy</h2><button class="icon-btn" type="button" data-dismiss aria-label="Close terms and privacy"><i data-icon="close"></i></button></div>
   <div class="guide-content">
-    <section><h3>Using BrainPQ</h3>
-      <p>BrainPQ is an unaudited research tool on <span data-network></span>. Use test assets only. The client and contracts are published under the Business Source License 1.1. Review them before use and check each transaction you approve. <a href="https://github.com/sebayaki/brain-pq" target="_blank" rel="noreferrer">Review the source on GitHub</a>.</p>
+    <section><h3>Research preview</h3>
+      <p>This is an unaudited research preview on <span data-network></span>. Use test assets only. Review the client and contract code and verify the deployment before use. Check the details of every transaction you approve. <a href="https://github.com/sebayaki/brain-pq" target="_blank" rel="noreferrer">Review the source on GitHub</a>.</p>
       <p>You use BrainPQ at your own risk. To the extent permitted by law, the software is provided as is, without warranties, and its authors, contributors and operators disclaim liability for losses from its use. This includes funds lost through software bugs, incorrect inputs or failed recovery. Your mandatory legal rights still apply.</p>
     </section>
     <section><h3>On your device</h3>

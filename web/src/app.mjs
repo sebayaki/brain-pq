@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 import { initWorkspace } from './workspace.mjs';
 import { NETWORK } from './network.mjs';
 import { checkedAddress } from './chain.mjs';
@@ -61,7 +61,6 @@ function setUnlockTarget(address) {
   $('owner-intent').textContent = address
     ? `Enter the original passphrase for ${address.slice(0, 6)}…${address.slice(-4)} and the same email salt, if used.`
     : ownerIntent;
-  $('creation-hint').hidden = !!address;
 }
 function selectMethod(watch) {
   entryError();
@@ -236,7 +235,7 @@ async function verifyRecovery(passphrase, email, signal) {
       signal.addEventListener('abort', cancel, { once: true });
       check.onmessage = ({ data }) => {
         if (data.type === 'derived') {
-          resolve({ slhKeyHash: data.slhKeyHash, mlKeyHash: data.mlKeyHash });
+          resolve({ slhKeyHash: data.slhKeyHash, mlKeyHash: data.mlKeyHash, mlKey: data.mlKey });
         } else if (data.type === 'error') {
           reject(new Error(data.message));
         }
@@ -305,9 +304,18 @@ for (const dialog of document.querySelectorAll('.info-dialog')) {
       dialog.close();
   });
 }
+$('donate').addEventListener('close', () => { $('donation-status').textContent = ''; });
+$('copy-recipient').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText($('donation-recipient').textContent);
+    $('donation-status').textContent = 'Recipient copied.';
+  } catch {
+    $('donation-status').textContent = 'Select and copy the name above.';
+  }
+});
 document.addEventListener('click', (e) => {
   const action = e.target.closest('[data-action]')?.dataset.action;
-  if (action === 'guide' || action === 'terms') $(action).showModal();
+  if (action === 'guide' || action === 'terms' || action === 'donate') $(action).showModal();
   if (action === 'download') {
     // Rebuild only from immutable distribution assets. Never serialize a live form or signing state.
     const template = new TextDecoder().decode(

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
@@ -48,9 +48,8 @@ for (const input of [...client.inputs, ...worker.inputs, ...estimator.inputs]) {
   if (m) packages.add(m[1]);
 }
 const notices = [
+  'The MIT license below also applies to the GitHub mark from Octicons, copyright (c) 2026 GitHub Inc.',
   await readFile(join(root, 'LICENSE'), 'utf8'),
-  'The GitHub mark from GitHub Octicons is copyright (c) 2026 GitHub Inc. and is distributed under the following MIT license.',
-  await readFile(join(root, 'LICENSE-MIT'), 'utf8'),
 ];
 for (const path of [...packages].sort()) {
   const directory = join(root, path);

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { panelMarkup } from '../src/panels.mjs';
@@ -17,6 +17,25 @@ test('watched vaults offer unlock and balance lookup without a transfer column',
     assert.match(html, /data-action="unlock"/);
     assert.match(html, /<table class="pf-ledger">/);
     assert.doesNotMatch(html, /data-action="(?:send|open-files)"|>Transfer<|type="file"/);
+  }
+});
+
+test('shows the unaudited preview warning below the vault address and describes the copy button', () => {
+  const states = [
+    { mode: 'owner', address, absent: true },
+    { mode: 'owner', ...vault },
+    { mode: 'watch', ...vault, copied: true },
+  ];
+  for (const state of states) {
+    const html = panelMarkup(state);
+    const warning = html.match(/<p[^>]+id="vault-address-risk"[^>]*>.*?<\/p>/s);
+    assert.ok(warning);
+    assert.match(warning[0], /Unaudited research preview\./);
+    assert.match(warning[0], /Use it at your own risk\./);
+    const addressIndex = html.indexOf(`<code>${address}</code>`);
+    const copyIndex = html.indexOf('data-action="copy"');
+    assert.ok(addressIndex >= 0 && addressIndex < copyIndex && copyIndex < warning.index);
+    assert.match(html, /<button[^>]+data-action="copy"[^>]+aria-describedby="vault-address-risk"/);
   }
 });
 
@@ -58,7 +77,8 @@ test('asks for fresh recovery inputs and explicit loss acknowledgement before wa
   assert.match(html, /type="checkbox" name="loss-ack" required/);
   assert.doesNotMatch(html, /name="loss-ack"[^>]*checked|class="wallet-picker"/);
   assert.match(html, /Anyone with these inputs can withdraw/);
-  assert.match(html, /0.01 Sepolia ETH/);
+  assert.match(html, /publishes your ML-DSA public key onchain/);
+  assert.match(html, /pays only network gas/);
   const pending = panelMarkup({ ...creating, pending: 'Checking your vault address…' });
   assert.doesNotMatch(pending, /data-form="recovery"/);
   assert.match(pending, /data-action="close-dialog"/);
